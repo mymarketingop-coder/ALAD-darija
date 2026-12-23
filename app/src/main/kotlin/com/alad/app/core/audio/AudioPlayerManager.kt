@@ -5,6 +5,11 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
+import android.os.Looper
+import android.os.Handler
+import android.media.audiofx.LoudnessEnhancer
+import android.media.AudioDeviceInfo
+import android.media.AudioDeviceCallback
 import android.media.AudioTrack
 import android.os.Build
 import android.util.Log
@@ -27,8 +32,13 @@ class AudioPlayerManager(private val context: Context) {
 
     private var initialMusicVolume: Int = -1
     private var maxMusicVolume: Int = 15
-    private var initialAlarmVolume: Int = -1
-    private var separateChannel = false
+    private var dubStream = -1
+    private var savedDubStreamVolume = -1
+    private var enhancer: LoudnessEnhancer? = null
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = routeDub()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = routeDub()
+    }
     private val trackLock = Any()
 
     companion object {
@@ -82,7 +92,8 @@ class AudioPlayerManager(private val context: Context) {
             )
         }
 
-        audioTrack = buildTrack(AudioAttributes.USAGE_ASSISTANT)
+        routeDub()
+        audioManager?.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
 
         playbackJob = playerScope.launch {
             for (chunk in audioChannel) {
@@ -122,39 +133,65 @@ class AudioPlayerManager(private val context: Context) {
         return track
     }
 
-    /** Android shares one volume between media players, so a muted original needs the dub elsewhere. */
-    private fun useSeparateChannel(separate: Boolean) {
-        if (separate == separateChannel || audioTrack == null) return
-        val manager = audioManager ?: return
-        try {
-            if (separate) {
-                initialAlarmVolume = manager.getStreamVolume(AudioManager.STREAM_ALARM)
-                val level = initialMusicVolume.toFloat() / maxMusicVolume.coerceAtLeast(1)
-                val alarm = (level * manager.getStreamMaxVolume(AudioManager.STREAM_ALARM)).toInt()
-                manager.setStreamVolume(AudioManager.STREAM_ALARM, alarm.coerceAtLeast(1), 0)
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Could not set the alarm volume", e)
-        }
-        synchronized(trackLock) {
-            audioTrack?.release()
-            audioTrack = buildTrack(
-                if (separate) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANT
-            )
-            audioTrack?.setVolume(if (isDubbingMuted) 0f else currentVolume)
-        }
-        separateChannel = separate
-        if (!separate) restoreAlarmVolume()
+    private fun headphonesConnected(): Boolean {
+        val types = setOf(
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            26, // Bluetooth LE headset
+            AudioDeviceInfo.TYPE_HEARING_AID
+        )
+        return audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any { it.type in types } == true
     }
 
-    private fun restoreAlarmVolume() {
-        if (initialAlarmVolume < 0) return
-        try {
-            audioManager?.setStreamVolume(AudioManager.STREAM_ALARM, initialAlarmVolume, 0)
-        } catch (e: Exception) {
-            Log.w(TAG, "Error restoring the alarm volume", e)
+    /**
+     * The dub never shares the media volume, so the original can be lowered to zero.
+     * With headphones it uses the call channel, which stays in the headphones.
+     * Without them it uses the alarm channel, which plays on the speaker.
+     */
+    private fun routeDub() {
+        val manager = audioManager ?: return
+        val headphones = headphonesConnected()
+        val stream = if (headphones) AudioManager.STREAM_VOICE_CALL else AudioManager.STREAM_ALARM
+        synchronized(trackLock) {
+            if (stream == dubStream && audioTrack != null) return
+            restoreDubStreamVolume()
+            dubStream = stream
+            try {
+                savedDubStreamVolume = manager.getStreamVolume(stream)
+                manager.setStreamVolume(stream, manager.getStreamMaxVolume(stream), 0)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not raise the dub volume", e)
+            }
+            enhancer?.release()
+            audioTrack?.release()
+            val track = buildTrack(
+                if (headphones) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM
+            )
+            // Extra loudness with a built-in limiter, so the voice does not crackle
+            enhancer = try {
+                LoudnessEnhancer(track.audioSessionId).apply {
+                    setTargetGain(600)
+                    enabled = true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Loudness boost unavailable", e)
+                null
+            }
+            track.setVolume(if (isDubbingMuted) 0f else currentVolume)
+            audioTrack = track
         }
-        initialAlarmVolume = -1
+    }
+
+    private fun restoreDubStreamVolume() {
+        if (dubStream < 0 || savedDubStreamVolume < 0) return
+        try {
+            audioManager?.setStreamVolume(dubStream, savedDubStreamVolume, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error restoring the dub volume", e)
+        }
+        savedDubStreamVolume = -1
     }
 
     fun playAudioData(data: ByteArray) {
@@ -180,7 +217,6 @@ class AudioPlayerManager(private val context: Context) {
             } else {
                 (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
-            useSeparateChannel(targetVolume == 0)
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
         } catch (e: Exception) {
             Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
@@ -197,7 +233,7 @@ class AudioPlayerManager(private val context: Context) {
             }
         }
 
-        restoreAlarmVolume()
+        audioManager?.unregisterAudioDeviceCallback(deviceCallback)
         playbackJob?.cancel()
         playbackJob = null
         playerScope.cancel()
@@ -211,9 +247,12 @@ class AudioPlayerManager(private val context: Context) {
 
         try {
             synchronized(trackLock) {
+                enhancer?.release()
+                enhancer = null
                 audioTrack?.stop()
                 audioTrack?.release()
                 audioTrack = null
+                restoreDubStreamVolume()
             }
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping audioTrack", e)

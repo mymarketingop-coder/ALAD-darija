@@ -38,7 +38,7 @@ data class DialectOption(
 
 val supportedDialects: Map<String, List<DialectOption>> = mapOf(
     "ar" to listOf(
-        DialectOption("ar-STANDARD", "🌍 Modern Standard (فصحی)", "Speak in clear Modern Standard Arabic (Fusha)"),
+        DialectOption("ar-STANDARD", "📖 Arabe classique (العربية الفصحى)", "Speak in clear Modern Standard Arabic (Fusha)"),
         DialectOption("ar-EG", "🇪🇬 Egyptian (مصری)", "Speak and translate using everyday Egyptian Arabic dialect (Masri) and local idioms"),
         DialectOption("ar-SA", "🇸🇦 Gulf / Saudi (خلیجی / سعودی)", "Speak and translate using Gulf / Saudi Arabian dialect (Khaliji)"),
         DialectOption("ar-MA", "🇲🇦 Moroccan (مراکشی / داریجة)", "Speak and translate using Moroccan Arabic (Darija)"),
