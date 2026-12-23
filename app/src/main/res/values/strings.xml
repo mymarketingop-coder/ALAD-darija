@@ -74,7 +74,7 @@
     <string name="badge_authoritative">Authoritative</string>
     <string name="badge_calm">Calm</string>
     <string name="file_title">Dub a video file</string>
-    <string name="file_hint">The copy is saved in Movies/ALAD. Up to 10 minutes. Keep the app open.</string>
+    <string name="file_hint">The copy is saved in Movies/ALAD. Up to 30 minutes. Keep the app open.</string>
     <string name="file_keep_original">Keep the original sound quietly</string>
     <string name="file_choose">Choose a video and dub it</string>
     <string name="file_cancel">Cancel</string>
@@ -97,4 +97,15 @@
     <string name="file_report">Saved in Movies/ALAD. Video %1$d s, voice up to %2$d s. %3$s</string>
     <string name="voice_gemini">Gemini voice</string>
     <string name="voice_phone">Phone voice (Gemini voice refused: %1$s)</string>
+    <string name="file_style">Way of speaking (Arabic)</string>
+    <string name="style_eg">Egyptian</string>
+    <string name="style_dz">Algerian</string>
+    <string name="style_fusha">Classical</string>
+    <string name="file_voice">Dubbing voice</string>
+    <string name="file_voice_kore">Kore (woman)</string>
+    <string name="file_voice_aoede">Aoede (woman)</string>
+    <string name="file_voice_puck">Puck (man)</string>
+    <string name="file_voice_charon">Charon (man)</string>
+    <string name="file_voice_fenrir">Fenrir (man)</string>
+    <string name="file_phone_fallback">If Gemini refuses, use the phone voice (robotic)</string>
 </resources>

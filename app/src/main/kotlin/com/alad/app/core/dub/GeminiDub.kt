@@ -31,7 +31,7 @@ class GeminiDub(private val apiKey: String) {
     private var voiceRoute: Pair<String, Boolean>? = null // model, uses the Interactions API
 
     /** Returns the answer, or throws with the reason. Waits when the service is busy or the quota is reached. */
-    private suspend fun post(path: String, body: JSONObject): JSONObject {
+    private suspend fun post(path: String, body: JSONObject, retries: Int = 1): JSONObject {
         var attempt = 0
         while (true) {
             val request = Request.Builder()
@@ -41,7 +41,7 @@ class GeminiDub(private val apiKey: String) {
                 .build()
             val (code, text) = client.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
             if (code == 200) return JSONObject(text)
-            if ((code == 429 || code == 503) && attempt++ == 0) {
+            if ((code == 429 || code == 503) && attempt++ < retries) {
                 delay(35_000)
                 continue
             }
@@ -106,7 +106,7 @@ class GeminiDub(private val apiKey: String) {
                         )
                     )
             )
-        voiceRoute?.let { (model, interactions) -> return synthesize(model, interactions, body, text, voice) }
+        voiceRoute?.let { (model, interactions) -> return synthesize(model, interactions, body, text, voice, 4) }
         val routes = voiceModels.map { it to false } + voiceModels.take(2).map { it to true }
         return firstWorking(routes) { (model, interactions) ->
             synthesize(model, interactions, body, text, voice).also { voiceRoute = model to interactions }
@@ -118,10 +118,11 @@ class GeminiDub(private val apiKey: String) {
         interactions: Boolean,
         body: JSONObject,
         text: String,
-        voice: String
+        voice: String,
+        retries: Int = 1
     ): ByteArray {
         val encoded = if (!interactions) {
-            parts(post("models/$model:generateContent", body))
+            parts(post("models/$model:generateContent", body, retries))
                 .getJSONObject(0).getJSONObject("inlineData").getString("data")
         } else {
             val content = JSONArray().put(JSONObject().put("type", "text").put("text", text))
@@ -133,7 +134,7 @@ class GeminiDub(private val apiKey: String) {
                     "generation_config",
                     JSONObject().put("speech_config", JSONArray().put(JSONObject().put("voice", voice)))
                 )
-            val steps = post("interactions", request).getJSONArray("steps")
+            val steps = post("interactions", request, retries).getJSONArray("steps")
             var found = ""
             for (i in 0 until steps.length()) {
                 val items = steps.getJSONObject(i).optJSONArray("content") ?: continue

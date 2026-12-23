@@ -170,6 +170,11 @@ class AudioDubbingForegroundService : Service() {
                 // Initialize AudioPlayerManager if not in SUBTITLE_ONLY mode
                 if (dubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                     audioPlayerManager = AudioPlayerManager(applicationContext)
+                    audioPlayerManager?.onVolumeButton = { step ->
+                        DubbingSessionRepository.setDubbingVolume(
+                            DubbingSessionRepository.dubbingVolume.value + step * 0.1f
+                        )
+                    }
                     audioPlayerManager?.start()
                     audioPlayerManager?.setVoicePersona(voicePersona)
                     audioPlayerManager?.setDubbingAudio(volumeRatio, isDubbingMuted)

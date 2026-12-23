@@ -15,7 +15,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
-import com.alad.app.presentation.main.supportedDialects
 import com.alad.app.presentation.main.supportedLanguages
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,23 +30,30 @@ data class FileDubState(
     val result: Uri? = null
 )
 
+data class FileDubOptions(
+    val style: String,
+    val voice: String,
+    val keepOriginal: Boolean,
+    val phoneFallback: Boolean
+)
+
 /** Dubs a video file and saves the copy in Movies/ALAD. */
 object FileDubber {
     private const val TAG = "FileDubber"
-    private const val MAX_MINUTES = 10
+    private const val MAX_MINUTES = 30
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var job: Job? = null
     private val _state = MutableStateFlow(FileDubState())
     val state: StateFlow<FileDubState> = _state
 
-    fun start(context: Context, video: Uri, keepOriginal: Boolean) {
+    fun start(context: Context, video: Uri, options: FileDubOptions) {
         if (job?.isCompleted == false) return
         val app = LocaleHelper.wrap(context.applicationContext)
         _state.value = FileDubState(true, app.getString(R.string.file_preparing))
         job = scope.launch {
             val dir = File(app.cacheDir, "dub").apply { deleteRecursively(); mkdirs() }
             try {
-                val (saved, report) = run(app, dir, video, keepOriginal)
+                val (saved, report) = run(app, dir, video, options)
                 _state.value = FileDubState(false, report, 1f, saved)
             } catch (e: CancellationException) {
                 _state.value = FileDubState(false, app.getString(R.string.file_cancelled))
@@ -65,7 +71,7 @@ object FileDubber {
         job?.cancel()
     }
 
-    private suspend fun run(app: Context, dir: File, video: Uri, keepOriginal: Boolean): Pair<Uri, String> {
+    private suspend fun run(app: Context, dir: File, video: Uri, options: FileDubOptions): Pair<Uri, String> {
         val prefs = UserPreferencesRepository(app)
         val apiKey = prefs.apiKeyFlow.first()
         if (apiKey.isBlank()) error(app.getString(R.string.file_no_key))
@@ -78,13 +84,13 @@ object FileDubber {
 
         val gemini = GeminiDub(apiKey)
         val language = prefs.targetLangFlow.first().split("-")[0]
-        val lines = translate(app, gemini, send, languageName(language, prefs.targetDialectFlow.first()))
+        val lines = translate(app, gemini, send, languageName(language, options.style))
         if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val note = voice(app, dir, gemini, lines, language, prefs.voicePersonaFlow.first(), dub)
+        val note = voice(app, dir, gemini, lines, language, options, dub)
 
         _state.value = FileDubState(true, app.getString(R.string.file_saving), 0.95f)
         val mixed = File(dir, "mixed.pcm")
-        mix(original, dub, mixed, if (keepOriginal) 0.15f else 0f)
+        mix(original, dub, mixed, if (options.keepOriginal) 0.15f else 0f)
         val aac = File(dir, "audio.m4a")
         encodeAac(mixed, aac, coroutineContext)
         val result = File(dir, "result.mp4")
@@ -96,13 +102,14 @@ object FileDubber {
             app.getString(R.string.file_report, videoSeconds.toInt(), voiceSeconds.toInt(), note)
     }
 
-    private fun languageName(code: String, dialect: String): String {
+    private fun languageName(code: String, style: String): String {
         if (code == "ar") {
-            val chosen = supportedDialects["ar"]?.find { it.code == dialect }
-            return if (chosen == null || dialect == "ar-STANDARD") {
-                "Modern Standard Arabic (fusha), natural and clear, with no dialect words"
-            } else {
-                "the Arabic dialect described as: ${chosen.promptInstruction}"
+            return when (style) {
+                "fusha" -> "Modern Standard Arabic (fusha), natural and clear, with no dialect words"
+                "dz" -> "Algerian Arabic (darja) exactly as people speak it in everyday life, in Arabic script"
+                else -> "Egyptian colloquial Arabic exactly as Egyptians speak it in everyday life, " +
+                    "warm and lively like a human dubbing actor, in Arabic script, with natural punctuation, " +
+                    "never formal Arabic"
             }
         }
         val label = supportedLanguages.find { it.first == code }?.second ?: code
@@ -133,10 +140,12 @@ object FileDubber {
 
     /** Nearby sentences are voiced together, which needs far fewer requests. */
     private fun group(lines: List<Line>): List<Line> {
+        // Long videos use longer passages, to stay within the number of free requests
+        val longest = if (lines.last().end > 300) 45.0 else 20.0
         val blocks = mutableListOf<Line>()
         for (line in lines) {
             val last = blocks.lastOrNull()
-            if (last != null && line.start - last.end < 1.0 && line.end - last.start <= 20.0) {
+            if (last != null && line.start - last.end < 1.0 && line.end - last.start <= longest) {
                 blocks[blocks.size - 1] = Line(last.start, line.end, last.text + " " + line.text)
             } else {
                 blocks += line
@@ -152,7 +161,7 @@ object FileDubber {
         gemini: GeminiDub,
         lines: List<Line>,
         language: String,
-        persona: String,
+        options: FileDubOptions,
         dub: File
     ): String {
         val blocks = group(lines)
@@ -172,11 +181,12 @@ object FileDubber {
             }
         }
         return try {
-            fill { gemini.speak(it, persona) }
+            fill { gemini.speak(it, options.voice) }
             app.getString(R.string.voice_gemini)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!options.phoneFallback) throw e
             Log.w(TAG, "Gemini voice unavailable, using the phone voice", e)
             val phone = PhoneVoice.open(app, language, dir)
             try {

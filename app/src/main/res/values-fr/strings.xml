@@ -70,7 +70,7 @@
     <string name="badge_authoritative">Assurée</string>
     <string name="badge_calm">Calme</string>
     <string name="file_title">Doubler une vidéo</string>
-    <string name="file_hint">La copie est enregistrée dans Movies/ALAD. 10 minutes maximum. Gardez l\'application ouverte.</string>
+    <string name="file_hint">La copie est enregistrée dans Movies/ALAD. 30 minutes maximum. Gardez l\'application ouverte.</string>
     <string name="file_keep_original">Garder le son d\'origine en faible</string>
     <string name="file_choose">Choisir une vidéo et la doubler</string>
     <string name="file_cancel">Annuler</string>
@@ -93,4 +93,15 @@
     <string name="file_report">Enregistrée dans Movies/ALAD. Vidéo %1$d s, voix jusqu\'à %2$d s. %3$s</string>
     <string name="voice_gemini">Voix Gemini</string>
     <string name="voice_phone">Voix du téléphone (voix Gemini refusée : %1$s)</string>
+    <string name="file_style">Parler (en arabe)</string>
+    <string name="style_eg">Égyptien</string>
+    <string name="style_dz">Algérien</string>
+    <string name="style_fusha">Classique</string>
+    <string name="file_voice">Voix du doublage</string>
+    <string name="file_voice_kore">Kore (femme)</string>
+    <string name="file_voice_aoede">Aoede (femme)</string>
+    <string name="file_voice_puck">Puck (homme)</string>
+    <string name="file_voice_charon">Charon (homme)</string>
+    <string name="file_voice_fenrir">Fenrir (homme)</string>
+    <string name="file_phone_fallback">Si Gemini refuse, utiliser la voix du téléphone (robotique)</string>
 </resources>

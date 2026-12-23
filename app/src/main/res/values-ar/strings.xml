@@ -70,7 +70,7 @@
     <string name="badge_authoritative">حازم</string>
     <string name="badge_calm">هادئ</string>
     <string name="file_title">دبلجة فيديو</string>
-    <string name="file_hint">تُحفظ النسخة في Movies/ALAD. المدة القصوى 10 دقائق. أبقِ التطبيق مفتوحًا.</string>
+    <string name="file_hint">تُحفظ النسخة في Movies/ALAD. المدة القصوى 30 دقيقة. أبقِ التطبيق مفتوحًا.</string>
     <string name="file_keep_original">إبقاء الصوت الأصلي منخفضًا</string>
     <string name="file_choose">اختر فيديو ودبلجه</string>
     <string name="file_cancel">إلغاء</string>
@@ -93,4 +93,15 @@
     <string name="file_report">تم الحفظ في Movies/ALAD. الفيديو %1$d ث، الصوت حتى %2$d ث. %3$s</string>
     <string name="voice_gemini">صوت Gemini</string>
     <string name="voice_phone">صوت الهاتف (تعذر صوت Gemini: %1$s)</string>
+    <string name="file_style">طريقة الكلام (بالعربية)</string>
+    <string name="style_eg">مصري</string>
+    <string name="style_dz">جزائري</string>
+    <string name="style_fusha">فصحى</string>
+    <string name="file_voice">صوت الدبلجة</string>
+    <string name="file_voice_kore">Kore (امرأة)</string>
+    <string name="file_voice_aoede">Aoede (امرأة)</string>
+    <string name="file_voice_puck">Puck (رجل)</string>
+    <string name="file_voice_charon">Charon (رجل)</string>
+    <string name="file_voice_fenrir">Fenrir (رجل)</string>
+    <string name="file_phone_fallback">إذا رفض Gemini، استعمل صوت الهاتف (آلي)</string>
 </resources>

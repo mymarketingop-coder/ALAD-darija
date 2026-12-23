@@ -1,6 +1,12 @@
 package com.alad.app.core.audio
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import kotlin.math.ceil
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -34,6 +40,26 @@ class AudioPlayerManager(private val context: Context) {
     private var maxMusicVolume: Int = 15
     private var dubStream = -1
     private var savedDubStreamVolume = -1
+    private var originalTarget = -1
+    private var sliderChangedAt = 0L
+    /** Called with +1 or -1 when a phone volume button is pressed. */
+    var onVolumeButton: ((Int) -> Unit)? = null
+    private val volumeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, intent: Intent) {
+            if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            val value = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            if (originalTarget < 0 || value < 0 || value == originalTarget) return
+            // Ignore late notices caused by the slider itself
+            if (SystemClock.elapsedRealtime() - sliderChangedAt > 500) {
+                onVolumeButton?.invoke(if (value > originalTarget) 1 else -1)
+            }
+            try {
+                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, originalTarget, 0)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not restore the original volume", e)
+            }
+        }
+    }
     private var enhancer: LoudnessEnhancer? = null
     private val deviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = routeDub()
@@ -92,6 +118,12 @@ class AudioPlayerManager(private val context: Context) {
             )
         }
 
+        ContextCompat.registerReceiver(
+            context,
+            volumeReceiver,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_EXPORTED
+        )
         routeDub()
         audioManager?.registerAudioDeviceCallback(deviceCallback, Handler(Looper.getMainLooper()))
 
@@ -211,12 +243,14 @@ class AudioPlayerManager(private val context: Context) {
 
     fun setOriginalMediaAudio(volumeRatio: Float, isMuted: Boolean) {
         try {
-            val baseVol = if (initialMusicVolume > 0) initialMusicVolume else (maxMusicVolume * 0.7f).toInt()
             val targetVolume = if (isMuted) {
                 0
             } else {
-                (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
+                // The slider covers the whole range, whatever the volume was at the start
+                ceil(maxMusicVolume * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
+            originalTarget = targetVolume
+            sliderChangedAt = SystemClock.elapsedRealtime()
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
         } catch (e: Exception) {
             Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
@@ -224,6 +258,13 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun stop() {
+        try {
+            context.unregisterReceiver(volumeReceiver)
+        } catch (e: Exception) {
+            Log.w(TAG, "Volume receiver already removed", e)
+        }
+        originalTarget = -1
+
         // Restore original system music volume
         if (initialMusicVolume >= 0) {
             try {
