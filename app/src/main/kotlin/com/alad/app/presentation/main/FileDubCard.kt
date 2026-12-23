@@ -74,14 +74,13 @@ fun FileDubCard(enabled: Boolean) {
     val view = LocalView.current
     val state by FileDubber.state.collectAsState()
     var keepOriginal by remember { mutableStateOf(false) }
-    var phoneFallback by remember { mutableStateOf(false) }
     // File dubbing keeps its own style and voice, apart from live dubbing
     val saved = remember { context.getSharedPreferences("alad_ui", android.content.Context.MODE_PRIVATE) }
     var style by remember { mutableStateOf(saved.getString("file_style", "eg") ?: "eg") }
     var voice by remember { mutableStateOf(saved.getString("file_voice", "Kore") ?: "Kore") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) FileDubber.start(context, uri, FileDubOptions(style, voice, keepOriginal, phoneFallback))
+        if (uri != null) FileDubber.start(context, uri, FileDubOptions(style, voice, keepOriginal))
     }
 
     // The screen stays on while a file is being dubbed
@@ -120,14 +119,6 @@ fun FileDubCard(enabled: Boolean) {
             ) {
                 voice = it
                 saved.edit().putString("file_voice", it).apply()
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(
-                    checked = phoneFallback,
-                    onCheckedChange = { phoneFallback = it },
-                    enabled = !state.running
-                )
-                Text(stringResource(R.string.file_phone_fallback), color = TextSecondary, fontSize = 13.sp)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(

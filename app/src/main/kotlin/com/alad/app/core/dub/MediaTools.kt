@@ -151,7 +151,7 @@ fun mix(original: File, dub: File, out: File, originalGain: Float) {
                     val res = ShortArray(n / 2)
                     for (i in res.indices) {
                         val x = if (i * 2 + 1 < na) sampleAt(ba, i) * originalGain else 0f
-                        val y = if (i * 2 + 1 < nb) sampleAt(bb, i).toFloat() else 0f
+                        val y = if (i * 2 + 1 < nb) boost(sampleAt(bb, i), 2f).toFloat() else 0f
                         res[i] = (x + y).coerceIn(-32768f, 32767f).toInt().toShort()
                     }
                     o.write(res.toBytes())

@@ -26,7 +26,7 @@ class GeminiDub(private val apiKey: String) {
         .writeTimeout(180, TimeUnit.SECONDS)
         .build()
 
-    private val textModels = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite")
+    private val textModels = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
     private val voiceModels = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
     private var voiceRoute: Pair<String, Boolean>? = null // model, uses the Interactions API
 
@@ -57,6 +57,7 @@ class GeminiDub(private val apiKey: String) {
     /** [wav] is a short piece of the soundtrack; [offset] is where it starts in the video. */
     suspend fun translate(wav: ByteArray, language: String, offset: Double): List<Line> {
         val prompt = "Listen to this recording and translate everything that is said into $language. " +
+            "Be faithful to the meaning: keep names, numbers and negations exactly, and use the context of the whole recording. " +
             "Return only a JSON array of objects {\"start\": number, \"end\": number, \"text\": string}, " +
             "one per sentence, in order. start and end are the times in seconds when the sentence is spoken. " +
             "text is the translation only, short enough to be said in the same time. " +

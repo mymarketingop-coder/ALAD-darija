@@ -19,6 +19,8 @@ import android.media.AudioDeviceCallback
 import android.media.AudioTrack
 import android.os.Build
 import android.util.Log
+import com.alad.app.core.dub.boost
+import com.alad.app.core.dub.sampleAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -134,7 +136,7 @@ class AudioPlayerManager(private val context: Context) {
                 }
 
                 try {
-                    synchronized(trackLock) { audioTrack?.write(chunk, 0, chunk.size) }
+                    synchronized(trackLock) { audioTrack?.write(amplify(chunk), 0, chunk.size) }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error writing audio chunk", e)
                 }
@@ -211,7 +213,7 @@ class AudioPlayerManager(private val context: Context) {
                 Log.w(TAG, "Loudness boost unavailable", e)
                 null
             }
-            track.setVolume(if (isDubbingMuted) 0f else currentVolume)
+            track.setVolume(if (isDubbingMuted) 0f else 1f)
             audioTrack = track
         }
     }
@@ -226,6 +228,17 @@ class AudioPlayerManager(private val context: Context) {
         savedDubStreamVolume = -1
     }
 
+    private fun amplify(chunk: ByteArray): ByteArray {
+        val out = chunk.copyOf()
+        val gain = currentVolume * 4f
+        for (i in 0 until chunk.size / 2) {
+            val v = boost(sampleAt(chunk, i), gain)
+            out[i * 2] = (v and 0xFF).toByte()
+            out[i * 2 + 1] = (v shr 8).toByte()
+        }
+        return out
+    }
+
     fun playAudioData(data: ByteArray) {
         audioChannel.trySend(data)
     }
@@ -233,7 +246,8 @@ class AudioPlayerManager(private val context: Context) {
     fun setDubbingAudio(volume: Float, isMuted: Boolean) {
         currentVolume = volume.coerceIn(0f, 1f)
         isDubbingMuted = isMuted
-        val targetHardwareVolume = if (isMuted) 0f else volume.coerceIn(0f, 1f)
+        // Loudness follows the slider through amplify()
+        val targetHardwareVolume = if (isMuted) 0f else 1f
         try {
             audioTrack?.setVolume(targetHardwareVolume)
         } catch (e: Exception) {

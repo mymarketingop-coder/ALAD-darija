@@ -14,6 +14,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import com.alad.app.presentation.main.supportedLanguages
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,8 +34,7 @@ data class FileDubState(
 data class FileDubOptions(
     val style: String,
     val voice: String,
-    val keepOriginal: Boolean,
-    val phoneFallback: Boolean
+    val keepOriginal: Boolean
 )
 
 /** Dubs a video file and saves the copy in Movies/ALAD. */
@@ -86,7 +86,7 @@ object FileDubber {
         val language = prefs.targetLangFlow.first().split("-")[0]
         val lines = translate(app, gemini, send, languageName(language, options.style))
         if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val note = voice(app, dir, gemini, lines, language, options, dub)
+        val note = voice(app, gemini, apiKey, lines, options.copy(style = if (language == "ar") options.style else ""), dub)
 
         _state.value = FileDubState(true, app.getString(R.string.file_saving), 0.95f)
         val mixed = File(dir, "mixed.pcm")
@@ -116,10 +116,10 @@ object FileDubber {
         return label.substringAfter(' ')
     }
 
-    /** The soundtrack is sent in pieces of four minutes to stay under the request size limit. */
+    /** The soundtrack is sent in pieces of two minutes, which keeps the timing and the translation accurate. */
     private suspend fun translate(app: Context, gemini: GeminiDub, send: File, language: String): List<Line> {
         val lines = mutableListOf<Line>()
-        val piece = ByteArray(SEND_RATE * 2 * 240)
+        val piece = ByteArray(SEND_RATE * 2 * 120)
         val total = maxOf(send.length(), 1L)
         var done = 0L
         java.io.DataInputStream(send.inputStream().buffered()).use { input ->
@@ -154,48 +154,69 @@ object FileDubber {
         return blocks
     }
 
-    /** Fills the voice track and returns which voice was used. */
+    /**
+     * Fills the voice track. If the quota runs out part of the way, what is done is kept
+     * and the returned note says where the dubbing stopped.
+     */
     private suspend fun voice(
         app: Context,
-        dir: File,
         gemini: GeminiDub,
+        apiKey: String,
         lines: List<Line>,
-        language: String,
         options: FileDubOptions,
         dub: File
     ): String {
         val blocks = group(lines)
-        suspend fun fill(speak: suspend (String) -> ByteArray) {
-            dub.delete()
-            val timeline = DubTimeline(dub)
-            try {
-                blocks.forEachIndexed { i, block ->
-                    coroutineContext.ensureActive()
-                    _state.value = FileDubState(
-                        true, app.getString(R.string.file_voicing, i + 1, blocks.size), 0.4f + 0.5f * i / blocks.size
-                    )
-                    timeline.add(speak(block.text), block.start)
+        val accent = when (options.style) {
+            "eg" -> "Egyptian colloquial Arabic with a Cairo accent"
+            "dz" -> "Algerian Arabic with an Algerian accent"
+            "fusha" -> "Modern Standard Arabic"
+            else -> "the language of the script"
+        }
+        val live = LiveSpeaker(apiKey, options.voice, accent)
+        // One source for the whole video, so the voice does not change on the way
+        var useLive = true
+        var liveError = ""
+        var done = 0
+        val timeline = DubTimeline(dub)
+        try {
+            for ((i, block) in blocks.withIndex()) {
+                coroutineContext.ensureActive()
+                _state.value = FileDubState(
+                    true, app.getString(R.string.file_voicing, i + 1, blocks.size), 0.4f + 0.5f * i / blocks.size
+                )
+                var sound: ByteArray? = null
+                var reason = ""
+                for (attempt in 0..2) {
+                    try {
+                        sound = if (useLive) live.speak(block.text) else gemini.speak(block.text, options.voice)
+                        break
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Voice failed", e)
+                        reason = e.message ?: ""
+                        if (useLive && done == 0) {
+                            useLive = false
+                            liveError = reason
+                        } else if (attempt < 2) {
+                            delay(60_000)
+                        }
+                    }
                 }
-            } finally {
-                timeline.close()
+                if (sound == null) {
+                    if (done == 0) error("$liveError | $reason")
+                    val at = block.start.toInt()
+                    return app.getString(R.string.voice_partial, at / 60, at % 60, reason.take(150))
+                }
+                timeline.add(sound, block.start)
+                done++
             }
+        } finally {
+            live.close()
+            timeline.close()
         }
-        return try {
-            fill { gemini.speak(it, options.voice) }
-            app.getString(R.string.voice_gemini)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (!options.phoneFallback) throw e
-            Log.w(TAG, "Gemini voice unavailable, using the phone voice", e)
-            val phone = PhoneVoice.open(app, language, dir)
-            try {
-                fill { phone.speak(it) }
-            } finally {
-                phone.close()
-            }
-            app.getString(R.string.voice_phone, e.message ?: "")
-        }
+        return ""
     }
 
     private fun saveToGallery(app: Context, file: File): Uri {

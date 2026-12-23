@@ -95,8 +95,6 @@
     <string name="file_save_error">Could not save the video</string>
     <string name="file_voicing">Creating the voice %1$d/%2$d…</string>
     <string name="file_report">Saved in Movies/ALAD. Video %1$d s, voice up to %2$d s. %3$s</string>
-    <string name="voice_gemini">Gemini voice</string>
-    <string name="voice_phone">Phone voice (Gemini voice refused: %1$s)</string>
     <string name="file_style">Way of speaking (Arabic)</string>
     <string name="style_eg">Egyptian</string>
     <string name="style_dz">Algerian</string>
@@ -107,5 +105,5 @@
     <string name="file_voice_puck">Puck (man)</string>
     <string name="file_voice_charon">Charon (man)</string>
     <string name="file_voice_fenrir">Fenrir (man)</string>
-    <string name="file_phone_fallback">If Gemini refuses, use the phone voice (robotic)</string>
+    <string name="voice_partial">Dubbed up to %1$d:%2$02d only (quota or error: %3$s)</string>
 </resources>
