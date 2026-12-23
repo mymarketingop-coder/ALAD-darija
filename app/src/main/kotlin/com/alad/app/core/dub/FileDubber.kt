@@ -25,6 +25,9 @@ import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
 data class FileDubState(
@@ -100,21 +103,22 @@ object FileDubber {
         val client = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
         val socket = ALADWebSocketManager(client)
         val timeline = DubTimeline(dub)
-        @Volatile var ready = false
-        @Volatile var failure: String? = null
+        val ready = AtomicBoolean(false)
+        val failed = AtomicReference<String?>(null)
         var startedAt = 0L
         var speechAt = -1.0
         var lag = -1.0
-        var lastAudioAt = 0L
+        val lastAudioAt = AtomicLong(0L)
 
         socket.onStatusChanged = { status ->
-            if (status == "Gemini Ready") ready = true
-            if (status.startsWith("Error") || status.startsWith("Disconnected")) failure = status
+            if (status == "Gemini Ready") ready.set(true)
+            if (status.startsWith("Error") || status.startsWith("Disconnected")) failed.set(status)
         }
         socket.onBinaryMessageReceived = { audio ->
             if (startedAt > 0) {
-                lastAudioAt = SystemClock.elapsedRealtime()
-                val arrived = (lastAudioAt - startedAt) / 1000.0
+                val now = SystemClock.elapsedRealtime()
+                lastAudioAt.set(now)
+                val arrived = (now - startedAt) / 1000.0
                 // Remove the translation delay so the voice lines up with the picture
                 if (lag < 0) lag = (arrived - maxOf(speechAt, 0.0)).coerceIn(0.0, 8.0)
                 timeline.add(audio, arrived - lag)
@@ -130,8 +134,8 @@ object FileDubber {
                 targetDialect = prefs.targetDialectFlow.first()
             )
             val deadline = SystemClock.elapsedRealtime() + 20_000
-            while (!ready) {
-                failure?.let { error(it) }
+            while (!ready.get()) {
+                failed.get()?.let { error(it) }
                 if (SystemClock.elapsedRealtime() > deadline) error(app.getString(R.string.file_timeout))
                 delay(100)
             }
@@ -145,7 +149,7 @@ object FileDubber {
                 while (true) {
                     val n = input.read(chunk)
                     if (n <= 0) break
-                    failure?.let { error(it) }
+                    failed.get()?.let { error(it) }
                     val data = chunk.copyOf(n)
                     if (speechAt < 0 && AudioUtils.calculateRms(data) > 500f) speechAt = index / 10.0
                     socket.sendAudioData(data)
@@ -162,14 +166,14 @@ object FileDubber {
             // Send silence until the last sentences have come back
             val silence = ByteArray(SEND_RATE / 10 * 2)
             val inputEnd = SystemClock.elapsedRealtime()
-            while (failure == null) {
+            while (failed.get() == null) {
                 val now = SystemClock.elapsedRealtime()
-                val quiet = now - maxOf(lastAudioAt, inputEnd)
+                val quiet = now - maxOf(lastAudioAt.get(), inputEnd)
                 if (quiet > 6_000 || now - inputEnd > 40_000) break
                 socket.sendAudioData(silence)
                 delay(100)
             }
-            if (lastAudioAt == 0L) error(failure ?: app.getString(R.string.file_no_speech))
+            if (lastAudioAt.get() == 0L) error(failed.get() ?: app.getString(R.string.file_no_speech))
         } finally {
             socket.onStatusChanged = null
             socket.onBinaryMessageReceived = null
