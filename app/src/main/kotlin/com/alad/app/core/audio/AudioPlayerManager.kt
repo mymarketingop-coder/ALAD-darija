@@ -85,64 +85,13 @@ class AudioPlayerManager(private val context: Context) {
         audioTrack = buildTrack(AudioAttributes.USAGE_ASSISTANT)
 
         playbackJob = playerScope.launch {
-            var prevSample = 0f
             for (chunk in audioChannel) {
                 if (isDubbingMuted || currentVolume <= 0.01f) {
                     continue
                 }
 
                 try {
-                    // Direct software PCM scaling with logarithmic curve for 100% audible control on all devices
-                    val vol = currentVolume.coerceIn(0f, 1f)
-                    val gain = (vol * vol * 1.35f)
-                    val persona = currentVoicePersona
-
-                    val processedChunk = ByteArray(chunk.size)
-                    val numSamples = chunk.size / 2
-
-                    for (i in 0 until numSamples) {
-                        val byteIndex = i * 2
-                        val low = chunk[byteIndex].toInt() and 0xFF
-                        val high = chunk[byteIndex + 1].toInt()
-                        var sample = ((high shl 8) or low).toShort().toFloat()
-
-                        // 1. Voice Persona Character Filtering (DSP timbre shaping)
-                        sample = when (persona) {
-                            "Charon" -> {
-                                // Deep & Resonant: warm low-end boost and smooth high roll-off
-                                val filtered = (sample * 0.70f) + (prevSample * 0.30f)
-                                filtered * 1.08f
-                            }
-                            "Puck" -> {
-                                // Energetic & Crisp: presence high-shelf boost
-                                val diff = sample - prevSample
-                                (sample * 0.85f) + (diff * 0.28f)
-                            }
-                            "Aoede" -> {
-                                // Melodic & Warm: balanced harmonic warmth
-                                (sample * 0.82f) + (prevSample * 0.18f)
-                            }
-                            "Fenrir" -> {
-                                // Authoritative & Bold: firm dynamic presence
-                                val diff = sample - prevSample
-                                (sample * 0.90f) + (diff * 0.18f)
-                            }
-                            "Kore" -> {
-                                // Gentle & Calm: gentle softening
-                                (sample * 0.75f) + (prevSample * 0.25f)
-                            }
-                            else -> sample
-                        }
-                        prevSample = sample
-
-                        // 2. Volume Gain Scaling with Soft Limiter
-                        val scaled = (sample * gain).coerceIn(-32767f, 32767f).toInt()
-
-                        processedChunk[byteIndex] = (scaled and 0xFF).toByte()
-                        processedChunk[byteIndex + 1] = ((scaled shr 8) and 0xFF).toByte()
-                    }
-
-                    synchronized(trackLock) { audioTrack?.write(processedChunk, 0, processedChunk.size) }
+                    synchronized(trackLock) { audioTrack?.write(chunk, 0, chunk.size) }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error writing audio chunk", e)
                 }
@@ -166,9 +115,8 @@ class AudioPlayerManager(private val context: Context) {
                     .setEncoding(AUDIO_FORMAT)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBufferSize, 4096 * 2))
+            .setBufferSizeInBytes(maxOf(minBufferSize * 2, SAMPLE_RATE))
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .build()
         track.play()
         return track

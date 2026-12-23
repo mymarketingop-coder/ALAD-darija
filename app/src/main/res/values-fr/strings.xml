@@ -89,4 +89,8 @@
     <string name="file_timeout">Gemini ne répond pas</string>
     <string name="file_no_speech">Aucune voix doublée reçue</string>
     <string name="file_save_error">Impossible d\'enregistrer la vidéo</string>
+    <string name="file_voicing">Création de la voix %1$d/%2$d…</string>
+    <string name="file_report">Enregistrée dans Movies/ALAD. Vidéo %1$d s, voix jusqu\'à %2$d s. %3$s</string>
+    <string name="voice_gemini">Voix Gemini</string>
+    <string name="voice_phone">Voix du téléphone (voix Gemini refusée : %1$s)</string>
 </resources>

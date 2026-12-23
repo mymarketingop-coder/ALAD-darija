@@ -4,30 +4,24 @@ import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.os.Environment
-import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import com.alad.app.R
 import com.alad.app.core.LocaleHelper
-import com.alad.app.core.audio.AudioUtils
-import com.alad.app.core.network.ALADWebSocketManager
 import com.alad.app.data.repository.UserPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import com.alad.app.presentation.main.supportedDialects
+import com.alad.app.presentation.main.supportedLanguages
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import okhttp3.OkHttpClient
 import java.io.File
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
-import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.coroutineContext
 
 data class FileDubState(
@@ -53,8 +47,8 @@ object FileDubber {
         job = scope.launch {
             val dir = File(app.cacheDir, "dub").apply { deleteRecursively(); mkdirs() }
             try {
-                val saved = run(app, dir, video, keepOriginal)
-                _state.value = FileDubState(false, app.getString(R.string.file_done), 1f, saved)
+                val (saved, report) = run(app, dir, video, keepOriginal)
+                _state.value = FileDubState(false, report, 1f, saved)
             } catch (e: CancellationException) {
                 _state.value = FileDubState(false, app.getString(R.string.file_cancelled))
                 throw e
@@ -71,7 +65,7 @@ object FileDubber {
         job?.cancel()
     }
 
-    private suspend fun run(app: Context, dir: File, video: Uri, keepOriginal: Boolean): Uri {
+    private suspend fun run(app: Context, dir: File, video: Uri, keepOriginal: Boolean): Pair<Uri, String> {
         val prefs = UserPreferencesRepository(app)
         val apiKey = prefs.apiKeyFlow.first()
         if (apiKey.isBlank()) error(app.getString(R.string.file_no_key))
@@ -81,7 +75,12 @@ object FileDubber {
         val original = File(dir, "original.pcm")
         val dub = File(dir, "dub.pcm")
         decodeAudio(app, video, send, original, coroutineContext)
-        translate(app, prefs, apiKey, send, dub)
+
+        val gemini = GeminiDub(apiKey)
+        val language = prefs.targetLangFlow.first().split("-")[0]
+        val lines = translate(app, gemini, send, languageName(language, prefs.targetDialectFlow.first()))
+        if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
+        val note = voice(app, dir, gemini, lines, language, prefs.voicePersonaFlow.first(), dub)
 
         _state.value = FileDubState(true, app.getString(R.string.file_saving), 0.95f)
         val mixed = File(dir, "mixed.pcm")
@@ -90,95 +89,102 @@ object FileDubber {
         encodeAac(mixed, aac, coroutineContext)
         val result = File(dir, "result.mp4")
         muxVideo(app, video, aac, result, coroutineContext)
-        return saveToGallery(app, result)
+        // Lengths help to spot a soundtrack or a voice that stops too early
+        val videoSeconds = original.length() / 2 / MIX_RATE
+        val voiceSeconds = dub.length() / 2 / MIX_RATE
+        return saveToGallery(app, result) to
+            app.getString(R.string.file_report, videoSeconds.toInt(), voiceSeconds.toInt(), note)
     }
 
-    private suspend fun translate(
+    private fun languageName(code: String, dialect: String): String {
+        if (code == "ar") {
+            val chosen = supportedDialects["ar"]?.find { it.code == dialect }
+            return if (chosen == null || dialect == "ar-STANDARD") {
+                "Modern Standard Arabic (fusha), natural and clear, with no dialect words"
+            } else {
+                "the Arabic dialect described as: ${chosen.promptInstruction}"
+            }
+        }
+        val label = supportedLanguages.find { it.first == code }?.second ?: code
+        return label.substringAfter(' ')
+    }
+
+    /** The soundtrack is sent in pieces of four minutes to stay under the request size limit. */
+    private suspend fun translate(app: Context, gemini: GeminiDub, send: File, language: String): List<Line> {
+        val lines = mutableListOf<Line>()
+        val piece = ByteArray(SEND_RATE * 2 * 240)
+        val total = maxOf(send.length(), 1L)
+        var done = 0L
+        java.io.DataInputStream(send.inputStream().buffered()).use { input ->
+            while (done < total) {
+                coroutineContext.ensureActive()
+                val n = minOf(piece.size.toLong(), total - done).toInt()
+                if (n < 2) break
+                input.readFully(piece, 0, n)
+                _state.value = FileDubState(
+                    true, app.getString(R.string.file_translating), 0.1f + 0.3f * done / total
+                )
+                lines += gemini.translate(pcmToWav(piece, n, SEND_RATE), language, done / 2.0 / SEND_RATE)
+                done += n
+            }
+        }
+        return lines.sortedBy { it.start }
+    }
+
+    /** Nearby sentences are voiced together, which needs far fewer requests. */
+    private fun group(lines: List<Line>): List<Line> {
+        val blocks = mutableListOf<Line>()
+        for (line in lines) {
+            val last = blocks.lastOrNull()
+            if (last != null && line.start - last.end < 1.0 && line.end - last.start <= 20.0) {
+                blocks[blocks.size - 1] = Line(last.start, line.end, last.text + " " + line.text)
+            } else {
+                blocks += line
+            }
+        }
+        return blocks
+    }
+
+    /** Fills the voice track and returns which voice was used. */
+    private suspend fun voice(
         app: Context,
-        prefs: UserPreferencesRepository,
-        apiKey: String,
-        send: File,
+        dir: File,
+        gemini: GeminiDub,
+        lines: List<Line>,
+        language: String,
+        persona: String,
         dub: File
-    ) {
-        val client = OkHttpClient.Builder().pingInterval(15, TimeUnit.SECONDS).build()
-        val socket = ALADWebSocketManager(client)
-        val timeline = DubTimeline(dub)
-        val ready = AtomicBoolean(false)
-        val failed = AtomicReference<String?>(null)
-        var startedAt = 0L
-        var speechAt = -1.0
-        var lag = -1.0
-        val lastAudioAt = AtomicLong(0L)
-
-        socket.onStatusChanged = { status ->
-            if (status == "Gemini Ready") ready.set(true)
-            if (status.startsWith("Error") || status.startsWith("Disconnected")) failed.set(status)
-        }
-        socket.onBinaryMessageReceived = { audio ->
-            if (startedAt > 0) {
-                val now = SystemClock.elapsedRealtime()
-                lastAudioAt.set(now)
-                val arrived = (now - startedAt) / 1000.0
-                // Remove the translation delay so the voice lines up with the picture
-                if (lag < 0) lag = (arrived - maxOf(speechAt, 0.0)).coerceIn(0.0, 8.0)
-                timeline.add(audio, arrived - lag)
-            }
-        }
-
-        try {
-            socket.connect(
-                apiKey = apiKey,
-                sourceLang = "",
-                targetLang = prefs.targetLangFlow.first(),
-                voicePersona = prefs.voicePersonaFlow.first(),
-                targetDialect = prefs.targetDialectFlow.first()
-            )
-            val deadline = SystemClock.elapsedRealtime() + 20_000
-            while (!ready.get()) {
-                failed.get()?.let { error(it) }
-                if (SystemClock.elapsedRealtime() > deadline) error(app.getString(R.string.file_timeout))
-                delay(100)
-            }
-
-            // The service expects sound at normal speed: 100 ms of audio every 100 ms
-            val total = maxOf(send.length(), 1L)
-            val chunk = ByteArray(SEND_RATE / 10 * 2)
-            startedAt = SystemClock.elapsedRealtime()
-            var index = 0
-            send.inputStream().buffered().use { input ->
-                while (true) {
-                    val n = input.read(chunk)
-                    if (n <= 0) break
-                    failed.get()?.let { error(it) }
-                    val data = chunk.copyOf(n)
-                    if (speechAt < 0 && AudioUtils.calculateRms(data) > 500f) speechAt = index / 10.0
-                    socket.sendAudioData(data)
-                    index++
+    ): String {
+        val blocks = group(lines)
+        suspend fun fill(speak: suspend (String) -> ByteArray) {
+            dub.delete()
+            val timeline = DubTimeline(dub)
+            try {
+                blocks.forEachIndexed { i, block ->
+                    coroutineContext.ensureActive()
                     _state.value = FileDubState(
-                        true,
-                        app.getString(R.string.file_translating),
-                        (index * chunk.size.toFloat() / total).coerceAtMost(1f) * 0.9f
+                        true, app.getString(R.string.file_voicing, i + 1, blocks.size), 0.4f + 0.5f * i / blocks.size
                     )
-                    delay(startedAt + index * 100L - SystemClock.elapsedRealtime())
+                    timeline.add(speak(block.text), block.start)
                 }
+            } finally {
+                timeline.close()
             }
-
-            // Send silence until the last sentences have come back
-            val silence = ByteArray(SEND_RATE / 10 * 2)
-            val inputEnd = SystemClock.elapsedRealtime()
-            while (failed.get() == null) {
-                val now = SystemClock.elapsedRealtime()
-                val quiet = now - maxOf(lastAudioAt.get(), inputEnd)
-                if (quiet > 6_000 || now - inputEnd > 40_000) break
-                socket.sendAudioData(silence)
-                delay(100)
+        }
+        return try {
+            fill { gemini.speak(it, persona) }
+            app.getString(R.string.voice_gemini)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Gemini voice unavailable, using the phone voice", e)
+            val phone = PhoneVoice.open(app, language, dir)
+            try {
+                fill { phone.speak(it) }
+            } finally {
+                phone.close()
             }
-            if (lastAudioAt.get() == 0L) error(failed.get() ?: app.getString(R.string.file_no_speech))
-        } finally {
-            socket.onStatusChanged = null
-            socket.onBinaryMessageReceived = null
-            socket.disconnect()
-            timeline.close()
+            app.getString(R.string.voice_phone, e.message ?: "")
         }
     }
 
