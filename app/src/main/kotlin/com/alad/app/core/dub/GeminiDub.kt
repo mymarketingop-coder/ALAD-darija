@@ -1,6 +1,7 @@
 package com.alad.app.core.dub
 
 import android.util.Base64
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -25,29 +26,29 @@ class GeminiDub(private val apiKey: String) {
         .writeTimeout(180, TimeUnit.SECONDS)
         .build()
 
-    private val textModels = listOf("gemini-3.8-flash", "gemini-3.5-flash", "gemini-2.5-flash")
-    private val voiceModels = listOf("gemini-3.8-flash-tts", "gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts")
-    private var voiceModel: String? = null
+    private val textModels = listOf("gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite")
+    private val voiceModels = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
+    private var voiceRoute: Pair<String, Boolean>? = null // model, uses the Interactions API
 
-    /** Tries each model in turn; waits once when the per-minute quota is reached. */
-    private suspend fun call(models: List<String>, body: JSONObject): Pair<String, JSONObject> {
-        var last = ""
-        for (model in models) {
-            for (attempt in 0..1) {
-                val request = Request.Builder()
-                    .url("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent")
-                    .header("x-goog-api-key", apiKey)
-                    .post(body.toString().toRequestBody("application/json".toMediaType()))
-                    .build()
-                val (code, text) = client.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
-                if (code == 200) return model to JSONObject(text)
-                val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
-                    .getOrDefault("")
-                last = "$code $message".take(200)
-                if (code == 429 && attempt == 0) delay(35_000) else break
+    /** Returns the answer, or throws with the reason. Waits when the service is busy or the quota is reached. */
+    private suspend fun post(path: String, body: JSONObject): JSONObject {
+        var attempt = 0
+        while (true) {
+            val request = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/$path")
+                .header("x-goog-api-key", apiKey)
+                .post(body.toString().toRequestBody("application/json".toMediaType()))
+                .build()
+            val (code, text) = client.newCall(request).execute().use { it.code to (it.body?.string() ?: "") }
+            if (code == 200) return JSONObject(text)
+            if ((code == 429 || code == 503) && attempt++ == 0) {
+                delay(35_000)
+                continue
             }
+            val message = runCatching { JSONObject(text).getJSONObject("error").getString("message") }
+                .getOrDefault("")
+            throw IOException("$code ${message.take(90)}")
         }
-        throw IOException(last)
     }
 
     private fun parts(response: JSONObject): JSONArray =
@@ -77,7 +78,7 @@ class GeminiDub(private val apiKey: String) {
                 )
             )
             .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
-        val answer = parts(call(textModels, body).second)
+        val answer = parts(firstWorking(textModels) { post("models/$it:generateContent", body) })
         val text = (0 until answer.length()).joinToString("") { answer.getJSONObject(it).optString("text") }
         val array = JSONArray(text.substring(text.indexOf('['), text.lastIndexOf(']') + 1))
         return (0 until array.length()).map {
@@ -105,11 +106,62 @@ class GeminiDub(private val apiKey: String) {
                         )
                     )
             )
-        val (model, response) = call(voiceModel?.let { listOf(it) } ?: voiceModels, body)
-        voiceModel = model
-        val inline = parts(response).getJSONObject(0).getJSONObject("inlineData")
-        val data = Base64.decode(inline.getString("data"), Base64.DEFAULT)
+        voiceRoute?.let { (model, interactions) -> return synthesize(model, interactions, body, text, voice) }
+        val routes = voiceModels.map { it to false } + voiceModels.take(2).map { it to true }
+        return firstWorking(routes) { (model, interactions) ->
+            synthesize(model, interactions, body, text, voice).also { voiceRoute = model to interactions }
+        }
+    }
+
+    private suspend fun synthesize(
+        model: String,
+        interactions: Boolean,
+        body: JSONObject,
+        text: String,
+        voice: String
+    ): ByteArray {
+        val encoded = if (!interactions) {
+            parts(post("models/$model:generateContent", body))
+                .getJSONObject(0).getJSONObject("inlineData").getString("data")
+        } else {
+            val content = JSONArray().put(JSONObject().put("type", "text").put("text", text))
+            val request = JSONObject()
+                .put("model", model)
+                .put("input", JSONArray().put(JSONObject().put("type", "user_input").put("content", content)))
+                .put("response_format", JSONObject().put("type", "audio"))
+                .put(
+                    "generation_config",
+                    JSONObject().put("speech_config", JSONArray().put(JSONObject().put("voice", voice)))
+                )
+            val steps = post("interactions", request).getJSONArray("steps")
+            var found = ""
+            for (i in 0 until steps.length()) {
+                val items = steps.getJSONObject(i).optJSONArray("content") ?: continue
+                for (j in 0 until items.length()) {
+                    found = items.getJSONObject(j).optString("data", found)
+                }
+            }
+            if (found.isEmpty()) throw IOException("No sound received")
+            found
+        }
+        val data = Base64.decode(encoded, Base64.DEFAULT)
         return if (isWav(data)) wavToPcm(data, MIX_RATE) else data
+    }
+
+    /** Tries each choice in turn and, if all fail, reports every reason. */
+    private suspend fun <T, R> firstWorking(choices: List<T>, attempt: suspend (T) -> R): R {
+        val reasons = mutableListOf<String>()
+        for (choice in choices) {
+            try {
+                return attempt(choice)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val name = if (choice is Pair<*, *>) choice.first else choice
+                reasons += "$name: ${e.message}"
+            }
+        }
+        throw IOException(reasons.joinToString(" | "))
     }
 }
 
