@@ -35,6 +35,11 @@ import java.util.concurrent.TimeUnit
 
 class AudioDubbingForegroundService : Service() {
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.alad.app.core.LocaleHelper.wrap(newBase))
+    }
+
+
     companion object {
         private const val CHANNEL_ID = "alad_dubbing_channel"
         private const val NOTIFICATION_ID = 101

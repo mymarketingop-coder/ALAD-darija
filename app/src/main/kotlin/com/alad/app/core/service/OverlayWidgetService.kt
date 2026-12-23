@@ -58,6 +58,11 @@ import kotlinx.coroutines.launch
 
 class OverlayWidgetService : LifecycleService() {
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.alad.app.core.LocaleHelper.wrap(newBase))
+    }
+
+
     companion object {
         val isWidgetActive = MutableStateFlow(false)
     }

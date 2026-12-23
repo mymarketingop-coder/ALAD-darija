@@ -30,6 +30,11 @@ import com.alad.app.presentation.settings.SettingsViewModelFactory
 
 class MainActivity : ComponentActivity() {
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.alad.app.core.LocaleHelper.wrap(newBase))
+    }
+
+
     private lateinit var mainViewModel: MainViewModel
     
     private val screenCaptureLauncher = registerForActivityResult(

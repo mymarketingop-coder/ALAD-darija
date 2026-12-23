@@ -27,6 +27,9 @@ class AudioPlayerManager(private val context: Context) {
 
     private var initialMusicVolume: Int = -1
     private var maxMusicVolume: Int = 15
+    private var initialAlarmVolume: Int = -1
+    private var separateChannel = false
+    private val trackLock = Any()
 
     companion object {
         private const val TAG = "AudioPlayerManager"
@@ -79,24 +82,7 @@ class AudioPlayerManager(private val context: Context) {
             )
         }
 
-        val minBufferSize = AudioTrack.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        val bufferSize = maxOf(minBufferSize, 4096 * 2)
-
-        val audioFormat = AudioFormat.Builder()
-            .setSampleRate(SAMPLE_RATE)
-            .setChannelMask(CHANNEL_CONFIG)
-            .setEncoding(AUDIO_FORMAT)
-            .build()
-
-        audioTrack = AudioTrack.Builder()
-            .setAudioAttributes(audioAttributes)
-            .setAudioFormat(audioFormat)
-            .setBufferSizeInBytes(bufferSize)
-            .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
-            .build()
-
-        audioTrack?.play()
+        audioTrack = buildTrack(AudioAttributes.USAGE_ASSISTANT)
 
         playbackJob = playerScope.launch {
             var prevSample = 0f
@@ -156,12 +142,71 @@ class AudioPlayerManager(private val context: Context) {
                         processedChunk[byteIndex + 1] = ((scaled shr 8) and 0xFF).toByte()
                     }
 
-                    audioTrack?.write(processedChunk, 0, processedChunk.size)
+                    synchronized(trackLock) { audioTrack?.write(processedChunk, 0, processedChunk.size) }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error writing audio chunk", e)
                 }
             }
         }
+    }
+
+    private fun buildTrack(usage: Int): AudioTrack {
+        val minBufferSize = AudioTrack.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(SAMPLE_RATE)
+                    .setChannelMask(CHANNEL_CONFIG)
+                    .setEncoding(AUDIO_FORMAT)
+                    .build()
+            )
+            .setBufferSizeInBytes(maxOf(minBufferSize, 4096 * 2))
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .build()
+        track.play()
+        return track
+    }
+
+    /** Android shares one volume between media players, so a muted original needs the dub elsewhere. */
+    private fun useSeparateChannel(separate: Boolean) {
+        if (separate == separateChannel || audioTrack == null) return
+        val manager = audioManager ?: return
+        try {
+            if (separate) {
+                initialAlarmVolume = manager.getStreamVolume(AudioManager.STREAM_ALARM)
+                val level = initialMusicVolume.toFloat() / maxMusicVolume.coerceAtLeast(1)
+                val alarm = (level * manager.getStreamMaxVolume(AudioManager.STREAM_ALARM)).toInt()
+                manager.setStreamVolume(AudioManager.STREAM_ALARM, alarm.coerceAtLeast(1), 0)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not set the alarm volume", e)
+        }
+        synchronized(trackLock) {
+            audioTrack?.release()
+            audioTrack = buildTrack(
+                if (separate) AudioAttributes.USAGE_ALARM else AudioAttributes.USAGE_ASSISTANT
+            )
+            audioTrack?.setVolume(if (isDubbingMuted) 0f else currentVolume)
+        }
+        separateChannel = separate
+        if (!separate) restoreAlarmVolume()
+    }
+
+    private fun restoreAlarmVolume() {
+        if (initialAlarmVolume < 0) return
+        try {
+            audioManager?.setStreamVolume(AudioManager.STREAM_ALARM, initialAlarmVolume, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error restoring the alarm volume", e)
+        }
+        initialAlarmVolume = -1
     }
 
     fun playAudioData(data: ByteArray) {
@@ -187,6 +232,7 @@ class AudioPlayerManager(private val context: Context) {
             } else {
                 (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
+            useSeparateChannel(targetVolume == 0)
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
         } catch (e: Exception) {
             Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
@@ -203,6 +249,7 @@ class AudioPlayerManager(private val context: Context) {
             }
         }
 
+        restoreAlarmVolume()
         playbackJob?.cancel()
         playbackJob = null
         playerScope.cancel()
@@ -215,8 +262,11 @@ class AudioPlayerManager(private val context: Context) {
         }
 
         try {
-            audioTrack?.stop()
-            audioTrack?.release()
+            synchronized(trackLock) {
+                audioTrack?.stop()
+                audioTrack?.release()
+                audioTrack = null
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping audioTrack", e)
         }

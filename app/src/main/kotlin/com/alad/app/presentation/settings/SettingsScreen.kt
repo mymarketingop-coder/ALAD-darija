@@ -267,11 +267,11 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val voices = listOf(
-                            Triple("Puck", stringResource(R.string.voice_puck), "Energetic"),
-                            Triple("Charon", stringResource(R.string.voice_charon), "Deep"),
-                            Triple("Aoede", stringResource(R.string.voice_aoede), "Melodic"),
-                            Triple("Fenrir", stringResource(R.string.voice_fenrir), "Authoritative"),
-                            Triple("Kore", stringResource(R.string.voice_kore), "Calm")
+                            Triple("Puck", stringResource(R.string.voice_puck), stringResource(R.string.badge_energetic)),
+                            Triple("Charon", stringResource(R.string.voice_charon), stringResource(R.string.badge_deep)),
+                            Triple("Aoede", stringResource(R.string.voice_aoede), stringResource(R.string.badge_melodic)),
+                            Triple("Fenrir", stringResource(R.string.voice_fenrir), stringResource(R.string.badge_authoritative)),
+                            Triple("Kore", stringResource(R.string.voice_kore), stringResource(R.string.badge_calm))
                         )
 
                         voices.forEach { (voiceId, voiceLabel, badge) ->

@@ -320,7 +320,7 @@ fun StatusBadge(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = if (isConnected) "LIVE" else "IDLE",
+                    text = androidx.compose.ui.res.stringResource(if (isConnected) com.alad.app.R.string.badge_live else com.alad.app.R.string.badge_idle),
                     color = if (isConnected) NeonCyan else TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.ExtraBold,

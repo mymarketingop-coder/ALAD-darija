@@ -17,6 +17,11 @@ import com.alad.app.core.service.AudioDubbingForegroundService
 
 class TransparentCaptureActivity : ComponentActivity() {
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(com.alad.app.core.LocaleHelper.wrap(newBase))
+    }
+
+
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->

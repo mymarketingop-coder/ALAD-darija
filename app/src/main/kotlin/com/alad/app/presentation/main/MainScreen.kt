@@ -245,6 +245,9 @@ fun MainScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
 
+                LanguageRow()
+                FileDubCard(enabled = !isConnected)
+
                 // 1. Status Indicator
                 val statusText = if (isConnected) {
                     stringResource(R.string.status_connected)
@@ -547,7 +550,7 @@ fun MainScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isDubbingMuted) "MUTED" else "${(dubbingVol * 100).toInt()}%",
+                                    text = if (isDubbingMuted) stringResource(R.string.muted) else "${(dubbingVol * 100).toInt()}%",
                                     color = if (isDubbingMuted) NeonCoral else NeonCyan,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -603,7 +606,7 @@ fun MainScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isOriginalMuted) "MUTED" else "${(originalVol * 100).toInt()}%",
+                                    text = if (isOriginalMuted) stringResource(R.string.muted) else "${(originalVol * 100).toInt()}%",
                                     color = if (isOriginalMuted) NeonCoral else NeonPurple,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
