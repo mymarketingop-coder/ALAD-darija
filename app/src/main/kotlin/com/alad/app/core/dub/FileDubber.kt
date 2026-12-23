@@ -60,7 +60,7 @@ object FileDubber {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Dubbing failed", e)
-                _state.value = FileDubState(false, app.getString(R.string.file_failed, e.message ?: ""))
+                _state.value = FileDubState(false, app.getString(R.string.file_failed, (e.message ?: "").take(300)))
             } finally {
                 dir.deleteRecursively()
             }

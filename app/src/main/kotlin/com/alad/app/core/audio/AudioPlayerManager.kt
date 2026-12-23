@@ -19,7 +19,7 @@ import android.media.AudioDeviceCallback
 import android.media.AudioTrack
 import android.os.Build
 import android.util.Log
-import com.alad.app.core.dub.boost
+import com.alad.app.core.dub.Limiter
 import com.alad.app.core.dub.sampleAt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -228,11 +228,13 @@ class AudioPlayerManager(private val context: Context) {
         savedDubStreamVolume = -1
     }
 
+    private val limiter = Limiter()
+
     private fun amplify(chunk: ByteArray): ByteArray {
         val out = chunk.copyOf()
-        val gain = currentVolume * 4f
+        val gain = currentVolume * 8f
         for (i in 0 until chunk.size / 2) {
-            val v = boost(sampleAt(chunk, i), gain)
+            val v = limiter.process(sampleAt(chunk, i), gain)
             out[i * 2] = (v and 0xFF).toByte()
             out[i * 2 + 1] = (v shr 8).toByte()
         }

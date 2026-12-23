@@ -18,6 +18,29 @@ import java.util.concurrent.TimeUnit
 /** One spoken passage, in seconds from the start of the video. */
 data class Line(val start: Double, val end: Double, val text: String)
 
+private const val SCHEMA = """{"type":"ARRAY","items":{"type":"OBJECT",
+"properties":{"start":{"type":"NUMBER"},"end":{"type":"NUMBER"},"text":{"type":"STRING"}},
+"required":["start","end","text"]}}"""
+
+/** One entry of the answer. The "end" label is optional because the model sometimes leaves it out. */
+private val ENTRY = Regex(
+    """"start"\s*:\s*([0-9.]+)\s*,\s*(?:"end"\s*:\s*)?([0-9.]+)\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)""""
+)
+
+/** Reads the sentences one by one, so that one badly written entry does not lose all the others. */
+fun parseLines(answer: String, offset: Double): List<Line> {
+    val lines = ENTRY.findAll(answer).mapNotNull { match ->
+        val (start, end, raw) = match.destructured
+        val text = runCatching { JSONArray("[\"$raw\"]").getString(0) }.getOrDefault(raw)
+        val from = start.toDoubleOrNull() ?: return@mapNotNull null
+        Line(offset + from, offset + (end.toDoubleOrNull() ?: from), text)
+    }.filter { it.text.isNotBlank() }.toList()
+    if (lines.isEmpty() && answer.filterNot { it.isWhitespace() } != "[]") {
+        throw IOException("Unreadable translation")
+    }
+    return lines
+}
+
 /** Translation and speech through the Gemini REST API. */
 class GeminiDub(private val apiKey: String) {
     private val client = OkHttpClient.Builder()
@@ -78,14 +101,14 @@ class GeminiDub(private val apiKey: String) {
                     )
                 )
             )
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+            .put(
+                "generationConfig", JSONObject()
+                    .put("responseMimeType", "application/json")
+                    .put("responseSchema", JSONObject(SCHEMA))
+            )
         val answer = parts(firstWorking(textModels) { post("models/$it:generateContent", body) })
         val text = (0 until answer.length()).joinToString("") { answer.getJSONObject(it).optString("text") }
-        val array = JSONArray(text.substring(text.indexOf('['), text.lastIndexOf(']') + 1))
-        return (0 until array.length()).map {
-            val o = array.getJSONObject(it)
-            Line(offset + o.getDouble("start"), offset + o.getDouble("end"), o.getString("text"))
-        }.filter { it.text.isNotBlank() }
+        return parseLines(text, offset)
     }
 
     /** Returns 24 kHz 16-bit mono sound. The same model is kept so the voice does not change. */
