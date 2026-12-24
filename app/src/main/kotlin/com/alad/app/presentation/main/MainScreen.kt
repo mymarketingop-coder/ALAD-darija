@@ -247,7 +247,6 @@ fun MainScreen(
 
                 LanguageRow()
                 FileDubCard(enabled = !isConnected)
-                LiveCard(enabled = !isConnected)
                 RecordCard(enabled = !isConnected)
 
                 // 1. Status Indicator

@@ -1,6 +1,10 @@
 package com.alad.app.core.offline
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Environment
 import android.util.Log
 import com.alad.app.R
 import com.alad.app.core.LocaleHelper
@@ -50,16 +54,70 @@ object OfflinePacks {
     private val _state = MutableStateFlow(PackState())
     val state: StateFlow<PackState> = _state
 
-    private fun root(context: Context) = File(context.filesDir, "offline")
+    /** A folder of the phone itself: Android does not erase it with the app. */
+    private fun shared() = File(Environment.getExternalStorageDirectory(), "ALAD_packs")
+
+    private fun private(context: Context) = File(context.filesDir, "offline")
+
+    fun canKeep(context: Context): Boolean =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    private fun root(context: Context) = if (canKeep(context)) shared() else private(context)
+
+    /** Set once the translation models, which live inside the app, are there. */
+    private fun marker(context: Context) = File(context.filesDir, "offline_ready")
     fun ttsDir(context: Context) = File(root(context), TTS)
     fun asrDir(context: Context) = File(root(context), ASR)
     fun vad(context: Context) = File(root(context), "silero_vad.onnx")
 
-    fun isReady(context: Context) = File(root(context), "ready").exists()
+    fun isReady(context: Context) = marker(context).exists() && vad(context).exists() &&
+        File(asrDir(context), "complete").exists() && File(ttsDir(context), "complete").exists()
 
+    /** Also moves packs downloaded earlier to the kept folder, once that is allowed. */
     fun refresh(context: Context) {
-        if (!_state.value.running) _state.value = _state.value.copy(ready = isReady(context))
+        if (job?.isCompleted == false) return
+        val app = LocaleHelper.wrap(context.applicationContext)
+        val old = private(app)
+        if (!canKeep(app) || !old.exists()) {
+            _state.value = _state.value.copy(ready = isReady(app))
+            return
+        }
+        _state.value = PackState(running = true, message = app.getString(R.string.packs_moving))
+        job = scope.launch {
+            val text = try {
+                if (!old.copyRecursively(shared(), overwrite = true)) error("copy")
+                old.deleteRecursively()
+                app.getString(R.string.packs_kept)
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not move the packs", e)
+                app.getString(R.string.offline_failed, (e.message ?: "").take(200))
+            }
+            _state.value = PackState(ready = isReady(app), message = text)
+        }
     }
+
+    fun delete(context: Context) {
+        if (job?.isCompleted == false) return
+        val app = LocaleHelper.wrap(context.applicationContext)
+        _state.value = PackState(running = true, message = app.getString(R.string.packs_deleting))
+        job = scope.launch {
+            marker(app).delete()
+            private(app).deleteRecursively()
+            if (canKeep(app)) shared().deleteRecursively()
+            try {
+                val manager = RemoteModelManager.getInstance()
+                for (code in LANGUAGES) {
+                    Tasks.await(manager.deleteDownloadedModel(TranslateRemoteModel.Builder(code).build()))
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Translation models not deleted", e)
+            }
+            _state.value = PackState(message = app.getString(R.string.packs_deleted))
+        }
+    }
+
+    fun hasFiles(context: Context) = root(context).exists()
 
     fun download(context: Context) {
         if (job?.isCompleted == false) return
@@ -86,7 +144,7 @@ object OfflinePacks {
                     val model = TranslateRemoteModel.Builder(code).build()
                     Tasks.await(manager.download(model, DownloadConditions.Builder().build()), 10, TimeUnit.MINUTES)
                 }
-                File(root, "ready").writeText("1")
+                marker(app).writeText("1")
                 _state.value = PackState(ready = true, message = app.getString(R.string.offline_ready))
             } catch (e: CancellationException) {
                 _state.value = PackState(ready = isReady(app))

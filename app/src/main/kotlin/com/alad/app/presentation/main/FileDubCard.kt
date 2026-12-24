@@ -81,6 +81,7 @@ fun FileDubCard(enabled: Boolean) {
     var style by remember { mutableStateOf(saved.getString("file_style", "eg") ?: "eg") }
     var voice by remember { mutableStateOf(saved.getString("file_voice", "Kore") ?: "Kore") }
 
+    var language by remember { mutableStateOf(saved.getString("file_language", "ar") ?: "ar") }
     var offline by remember { mutableStateOf(saved.getBoolean("file_offline", false)) }
     var source by remember { mutableStateOf(saved.getString("offline_source", "") ?: "") }
     var target by remember { mutableStateOf(saved.getString("offline_target", "ar") ?: "ar") }
@@ -91,7 +92,7 @@ fun FileDubCard(enabled: Boolean) {
         if (uri != null) {
             FileDubber.start(
                 context, uri,
-                FileDubOptions(style, voice, keepOriginal, offline, source, target, offlineVoice)
+                FileDubOptions(style, voice, keepOriginal, offline, source, target, offlineVoice, language)
             )
             DubWorkService.start(context)
         }
@@ -129,6 +130,14 @@ fun FileDubCard(enabled: Boolean) {
                     onVoice = { offlineVoice = it; saved.edit().putInt("offline_voice", it).apply() }
                 )
             } else {
+                Text(stringResource(R.string.offline_target), color = Color.White, fontSize = 13.sp)
+                Chips(
+                    listOf("ar" to "العربية", "fr" to "Français", "en" to "English"),
+                    language, !state.running
+                ) {
+                    language = it
+                    saved.edit().putString("file_language", it).apply()
+                }
                 Text(stringResource(R.string.file_style), color = Color.White, fontSize = 13.sp)
                 ChoiceRow(
                     listOf("eg" to R.string.style_eg, "dz" to R.string.style_dz, "fusha" to R.string.style_fusha),

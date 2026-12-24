@@ -132,17 +132,16 @@
     <string name="offline_man">رجل</string>
     <string name="offline_listen">استمع إلى هذا الصوت</string>
     <string name="work_channel">التنزيل والدبلجة</string>
-    <string name="keys_label">أزرار الصوت ALAD</string>
-    <string name="keys_description">أثناء الدبلجة المباشرة فقط، تغيّر أزرار الصوت مستوى الدبلجة. لا يُقرأ أي شيء من الشاشة.</string>
-    <string name="keys_on">أزرار الصوت: تتحكم في الدبلجة فقط ✔</string>
-    <string name="keys_off">أزرار الصوت: لتتحكم جيدًا في الدبلجة فعّل «أزرار الصوت ALAD» من إمكانية الوصول</string>
-    <string name="keys_button">فتح إعدادات إمكانية الوصول</string>
-    <string name="live_title">الدبلجة المباشرة: مصدر الصوت</string>
-    <string name="live_gemini">Gemini (مفتاح ورموز)</string>
-    <string name="live_packs">الحزم المنزّلة</string>
-    <string name="live_delay">مع الحزم يتأخر الصوت عدة ثوانٍ على هاتف متوسط، وقد تُتخطى بعض الجمل. العربية الفصحى فقط.</string>
-    <string name="live_packs_ready">تم تحميل الحزم: شغّل الفيديو</string>
     <string name="offline_retry">انقطع الاتصال، المحاولة %1$d من 8…</string>
     <string name="offline_no_network">لا يوجد اتصال بالإنترنت. تأكد أن المتصفح يفتح github.com وأوقف VPN أو مانع الإعلانات أو DNS الخاص أو موفّر البيانات.</string>
     <string name="file_no_space">المساحة غير كافية: وفّر 500 ميغابايت على الأقل</string>
+    <string name="packs_moving">جارٍ نقل الحزم إلى المجلد المحفوظ…</string>
+    <string name="packs_kept">الحزم محفوظة الآن على الهاتف</string>
+    <string name="packs_deleting">جارٍ حذف الحزم…</string>
+    <string name="packs_deleted">تم حذف الحزم</string>
+    <string name="packs_keep_on">✔ الحزم في مجلد ALAD_packs: تبقى حتى بعد إزالة التطبيق.</string>
+    <string name="packs_keep_off">ستُحذف الحزم إذا أزلت التطبيق.</string>
+    <string name="packs_keep_button">الاحتفاظ بالحزم بعد إزالة التطبيق</string>
+    <string name="packs_delete">حذف الحزم</string>
+    <string name="packs_delete_question">حذف حزم العمل بدون إنترنت من الهاتف؟</string>
 </resources>

@@ -136,17 +136,16 @@
     <string name="offline_man">Man</string>
     <string name="offline_listen">Listen to this voice</string>
     <string name="work_channel">Downloads and dubbing</string>
-    <string name="keys_label">ALAD volume buttons</string>
-    <string name="keys_description">Only while live dubbing runs, the volume buttons change the dub volume. Nothing on the screen is read.</string>
-    <string name="keys_on">Volume buttons: they control the dub only ✔</string>
-    <string name="keys_off">Volume buttons: for reliable control of the dub, turn on “ALAD volume buttons” in Accessibility</string>
-    <string name="keys_button">Open Accessibility settings</string>
-    <string name="live_title">Live dubbing: voice source</string>
-    <string name="live_gemini">Gemini (key, tokens)</string>
-    <string name="live_packs">Downloaded packs</string>
-    <string name="live_delay">With the packs the voice comes several seconds late on a modest phone, and sentences may be skipped. Standard Arabic only.</string>
-    <string name="live_packs_ready">Packs loaded: play your video</string>
     <string name="offline_retry">Connection cut, retry %1$d of 8…</string>
     <string name="offline_no_network">No Internet access. Check that the browser opens github.com, and turn off VPN, ad blocker, private DNS or data saver.</string>
     <string name="file_no_space">Not enough space: free at least 500 MB</string>
+    <string name="packs_moving">Moving the packs to the kept folder…</string>
+    <string name="packs_kept">Packs are now kept on the phone</string>
+    <string name="packs_deleting">Deleting the packs…</string>
+    <string name="packs_deleted">Packs deleted</string>
+    <string name="packs_keep_on">✔ The packs are in the ALAD_packs folder: they stay if you uninstall the app.</string>
+    <string name="packs_keep_off">The packs are erased if you uninstall the app.</string>
+    <string name="packs_keep_button">Keep the packs after uninstalling</string>
+    <string name="packs_delete">Delete the packs</string>
+    <string name="packs_delete_question">Delete the offline packs from the phone?</string>
 </resources>

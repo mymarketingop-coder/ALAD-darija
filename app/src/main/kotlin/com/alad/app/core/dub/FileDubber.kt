@@ -40,7 +40,8 @@ data class FileDubOptions(
     val offline: Boolean = false,
     val sourceLanguage: String = "",
     val targetLanguage: String = "ar",
-    val offlineVoice: Int = 0
+    val offlineVoice: Int = 0,
+    val onlineLanguage: String = "ar"
 )
 
 /** Dubs a video file and saves the copy in Movies/ALAD. */
@@ -96,7 +97,7 @@ object FileDubber {
             ""
         } else {
             val gemini = GeminiDub(apiKey)
-            val language = prefs.targetLangFlow.first().split("-")[0]
+            val language = options.onlineLanguage
             val lines = translate(app, gemini, send, languageName(language, options.style))
             if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
             voice(app, gemini, apiKey, lines, options.copy(style = if (language == "ar") options.style else ""), dub)
@@ -112,8 +113,20 @@ object FileDubber {
         // Lengths help to spot a soundtrack or a voice that stops too early
         val videoSeconds = original.length() / 2 / MIX_RATE
         val voiceSeconds = dub.length() / 2 / MIX_RATE
+        // Says which method really made this copy
+        val method = when {
+            options.offline -> app.getString(R.string.mode_offline)
+            options.onlineLanguage != "ar" -> app.getString(R.string.mode_online)
+            else -> app.getString(R.string.mode_online) + " · " + app.getString(
+                when (options.style) {
+                    "fusha" -> R.string.style_fusha
+                    "dz" -> R.string.style_dz
+                    else -> R.string.style_eg
+                }
+            )
+        }
         return saveToGallery(app, result) to
-            app.getString(R.string.file_report, videoSeconds.toInt(), voiceSeconds.toInt(), note)
+            app.getString(R.string.file_report, videoSeconds.toInt(), voiceSeconds.toInt(), note) + "\n" + method
     }
 
     private suspend fun offline(app: Context, send: File, options: FileDubOptions, dub: File) {
