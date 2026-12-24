@@ -102,4 +102,14 @@
     <string name="file_voice_charon">Charon (رجل)</string>
     <string name="file_voice_fenrir">Fenrir (رجل)</string>
     <string name="voice_partial">تمت الدبلجة حتى %1$d:%2$02d فقط (الحصة أو خطأ: %3$s)</string>
+    <string name="record_title">تسجيل الفيديو أثناء الدبلجة المباشرة</string>
+    <string name="record_hint">يحفظ الشاشة مع الصوت المدبلج في Movies/ALAD عند الإيقاف (30 دقيقة كحد أقصى). فعّله قبل البدء. تظهر الإشعارات والأزرار العائمة في التسجيل أيضًا. التطبيقات المحمية (Netflix…) تظهر سوداء.</string>
+    <string name="record_landscape">أفقي (فيديو بملء الشاشة)</string>
+    <string name="record_portrait">عمودي</string>
+    <string name="record_running">جارٍ التسجيل…</string>
+    <string name="record_saving">جارٍ حفظ الفيديو المسجَّل…</string>
+    <string name="record_saved">تم حفظ الفيديو في Movies/ALAD</string>
+    <string name="record_failed">فشل التسجيل: %1$s</string>
+    <string name="status_reconnecting">انقطع الاتصال، جارٍ إعادة الاتصال…</string>
+    <string name="status_reconnected">عاد الاتصال</string>
 </resources>

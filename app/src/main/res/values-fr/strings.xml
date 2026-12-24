@@ -102,4 +102,14 @@
     <string name="file_voice_charon">Charon (homme)</string>
     <string name="file_voice_fenrir">Fenrir (homme)</string>
     <string name="voice_partial">Doublée seulement jusqu\'à %1$d:%2$02d (quota ou erreur : %3$s)</string>
+    <string name="record_title">Enregistrer la vidéo pendant le doublage en direct</string>
+    <string name="record_hint">Enregistre l\'écran avec la voix doublée dans Movies/ALAD à l\'arrêt (30 min max). Activez avant de démarrer. Les notifications et boutons flottants sont aussi filmés. Les applications protégées (Netflix…) donnent un écran noir.</string>
+    <string name="record_landscape">Paysage (vidéo plein écran)</string>
+    <string name="record_portrait">Portrait</string>
+    <string name="record_running">Enregistrement en cours…</string>
+    <string name="record_saving">Sauvegarde de la vidéo enregistrée…</string>
+    <string name="record_saved">Vidéo enregistrée dans Movies/ALAD</string>
+    <string name="record_failed">Échec de l\'enregistrement : %1$s</string>
+    <string name="status_reconnecting">Connexion coupée, reconnexion…</string>
+    <string name="status_reconnected">Reconnecté</string>
 </resources>

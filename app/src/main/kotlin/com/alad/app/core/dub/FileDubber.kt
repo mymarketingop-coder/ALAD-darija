@@ -219,7 +219,7 @@ object FileDubber {
         return ""
     }
 
-    private fun saveToGallery(app: Context, file: File): Uri {
+    internal fun saveToGallery(app: Context, file: File): Uri {
         val resolver = app.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "ALAD_${System.currentTimeMillis()}.mp4")

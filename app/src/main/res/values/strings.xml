@@ -106,4 +106,14 @@
     <string name="file_voice_charon">Charon (man)</string>
     <string name="file_voice_fenrir">Fenrir (man)</string>
     <string name="voice_partial">Dubbed up to %1$d:%2$02d only (quota or error: %3$s)</string>
+    <string name="record_title">Record the video during live dubbing</string>
+    <string name="record_hint">Saves the screen with the dubbed voice in Movies/ALAD when you stop (30 min max). Turn this on before starting. Notifications and floating buttons are recorded too. Protected apps (Netflix…) record black.</string>
+    <string name="record_landscape">Landscape (full screen video)</string>
+    <string name="record_portrait">Portrait</string>
+    <string name="record_running">Recording…</string>
+    <string name="record_saving">Saving the recorded video…</string>
+    <string name="record_saved">Recorded video saved in Movies/ALAD</string>
+    <string name="record_failed">Recording failed: %1$s</string>
+    <string name="status_reconnecting">Connection lost, reconnecting…</string>
+    <string name="status_reconnected">Reconnected</string>
 </resources>

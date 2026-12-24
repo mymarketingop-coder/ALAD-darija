@@ -20,6 +20,8 @@ import com.alad.app.core.audio.AudioCaptureManager
 import com.alad.app.core.audio.AudioPlayerManager
 import com.alad.app.core.audio.AudioUtils
 import com.alad.app.core.network.ALADWebSocketManager
+import com.alad.app.core.record.LiveRecorder
+import android.widget.Toast
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -66,6 +68,7 @@ class AudioDubbingForegroundService : Service() {
     private var audioPlayerManager: AudioPlayerManager? = null
     private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
+    private var pendingTake: LiveRecorder.Take? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -98,8 +101,7 @@ class AudioDubbingForegroundService : Service() {
             }
             ACTION_STOP -> {
                 stopDubbing()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                finishService()
             }
         }
 
@@ -126,9 +128,10 @@ class AudioDubbingForegroundService : Service() {
                 Log.d(TAG, "MediaProjection stopped by system")
                 serviceScope.launch(Dispatchers.Main) {
                     try {
+                        // Ignore the notice that follows our own stop
+                        if (mediaProjection !== projection) return@launch
                         stopDubbing()
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                        finishService()
                     } catch (e: Exception) {
                         Log.e(TAG, "Error stopping dubbing from projection callback", e)
                     }
@@ -183,6 +186,17 @@ class AudioDubbingForegroundService : Service() {
 
                 webSocketManager?.onStatusChanged = { status ->
                     DubbingSessionRepository.setConnectionStatus(status)
+                    val message = when {
+                        status == "Reconnecting (1)" -> getString(R.string.status_reconnecting)
+                        status == "Reconnected" -> getString(R.string.status_reconnected)
+                        status.startsWith("Error") -> status.take(150)
+                        else -> null
+                    }
+                    if (message != null) {
+                        Handler(Looper.getMainLooper()).post {
+                            Toast.makeText(applicationContext, message, Toast.LENGTH_LONG).show()
+                        }
+                    }
                 }
 
                 webSocketManager?.onTextMessageReceived = { textDelta ->
@@ -202,6 +216,7 @@ class AudioDubbingForegroundService : Service() {
                 webSocketManager?.onBinaryMessageReceived = { audioChunk ->
                     if (activeDubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                         audioPlayerManager?.playAudioData(audioChunk)
+                        LiveRecorder.addDub(audioChunk)
                     }
                 }
 
@@ -283,8 +298,14 @@ class AudioDubbingForegroundService : Service() {
                 val appUid = applicationInfo.uid
 
                 mediaProjection?.let { projection ->
+                    if (LiveRecorder.isEnabled(applicationContext)) {
+                        LiveRecorder.start(applicationContext, projection)
+                    }
                     audioCaptureManager?.startCapture(projection, appUid) { pcmData ->
                         webSocketManager?.sendAudioData(pcmData)
+                        val gain = if (DubbingSessionRepository.isOriginalMuted.value) 0f
+                            else DubbingSessionRepository.originalVolumeRatio.value * 0.6f
+                        LiveRecorder.addSource(pcmData, gain)
 
                         // Process RMS and smoothed amplitude via decoupled AudioUtils
                         val currentAmp = DubbingSessionRepository.audioAmplitude.value
@@ -305,6 +326,8 @@ class AudioDubbingForegroundService : Service() {
         audioCaptureManager?.stopCapture()
         audioCaptureManager = null
 
+        LiveRecorder.stop()?.let { pendingTake = it }
+
         audioPlayerManager?.stop()
         audioPlayerManager = null
 
@@ -314,8 +337,27 @@ class AudioDubbingForegroundService : Service() {
         settingsObservationJob?.cancel()
         settingsObservationJob = null
 
-        mediaProjection?.stop()
+        val projection = mediaProjection
         mediaProjection = null
+        projection?.stop()
+    }
+
+    /** Stays in the foreground until the recording, if any, is saved. */
+    private fun finishService() {
+        val take = pendingTake
+        pendingTake = null
+        if (take == null) {
+            if (LiveRecorder.state.value.saving) return
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        LiveRecorder.save(applicationContext, take) {
+            if (!DubbingSessionRepository.isDubbingRunning.value) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? {
@@ -327,6 +369,8 @@ class AudioDubbingForegroundService : Service() {
         if (DubbingSessionRepository.isDubbingRunning.value) {
             stopDubbing()
         }
+        pendingTake?.let { LiveRecorder.save(applicationContext, it) {} }
+        pendingTake = null
     }
 
     private fun createNotificationChannel() {

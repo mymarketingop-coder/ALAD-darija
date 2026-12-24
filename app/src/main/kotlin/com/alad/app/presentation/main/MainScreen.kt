@@ -247,9 +247,15 @@ fun MainScreen(
 
                 LanguageRow()
                 FileDubCard(enabled = !isConnected)
+                RecordCard(enabled = !isConnected)
 
                 // 1. Status Indicator
-                val statusText = if (isConnected) {
+                val liveStatus by viewModel.statusMessage.collectAsState()
+                val statusText = if (isConnected && liveStatus.startsWith("Reconnecting")) {
+                    stringResource(R.string.status_reconnecting)
+                } else if (isConnected && liveStatus.startsWith("Error")) {
+                    liveStatus.take(120)
+                } else if (isConnected) {
                     stringResource(R.string.status_connected)
                 } else {
                     stringResource(R.string.status_disconnected)

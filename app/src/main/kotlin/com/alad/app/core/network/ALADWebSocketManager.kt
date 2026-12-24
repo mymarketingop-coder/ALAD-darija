@@ -1,5 +1,8 @@
 package com.alad.app.core.network
 
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import okhttp3.*
@@ -17,6 +20,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     companion object {
         private const val TAG = "ALADWebSocketManager"
+        private const val MAX_ATTEMPTS = 20
         private const val GEMINI_WS_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
     }
 
@@ -25,6 +29,16 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var currentDubbingMode = "HYBRID"
     private var currentTargetDialect = ""
 
+    private class Params(val apiKey: String, val targetLang: String)
+
+    private var params: Params? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val retry = Runnable { openSocket() }
+    private var attempts = 0
+    private var readyAt = 0L
+    private var resumeHandle: String? = null
+
+    @Synchronized
     fun connect(
         apiKey: String,
         sourceLang: String,
@@ -36,8 +50,42 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         currentVoicePersona = voicePersona
         currentDubbingMode = dubbingMode
         currentTargetDialect = targetDialect
-        val finalUrl = "$GEMINI_WS_URL?key=$apiKey"
-        val request = Request.Builder().url(finalUrl).build()
+        params = Params(apiKey, targetLang)
+        attempts = 0
+        resumeHandle = null
+        handler.removeCallbacks(retry)
+        openSocket()
+    }
+
+    /** Opens the connection again after a cut, waiting longer after each failure. */
+    @Synchronized
+    private fun connectionLost(socket: WebSocket, code: Int, reason: String) {
+        if (socket !== webSocket || params == null) return
+        webSocket = null
+        isSetupComplete = false
+        socket.cancel()
+        // A connection that lasted resets the count; one that drops at once does not
+        if (readyAt > 0 && SystemClock.elapsedRealtime() - readyAt > 20_000) attempts = 0
+        readyAt = 0
+        val refused = code in listOf(400, 401, 403) || reason.contains("API key", ignoreCase = true) ||
+            (code in listOf(1007, 1008) && resumeHandle == null && attempts >= 2)
+        if (refused || attempts >= MAX_ATTEMPTS) {
+            onStatusChanged?.invoke("Error: $reason")
+            return
+        }
+        // An old session may no longer be accepted
+        if (attempts >= 1) resumeHandle = null
+        val wait = minOf(1000L shl minOf(attempts, 4), 15_000L)
+        attempts++
+        onStatusChanged?.invoke("Reconnecting ($attempts)")
+        handler.postDelayed(retry, wait)
+    }
+
+    @Synchronized
+    private fun openSocket() {
+        val current = params ?: return
+        val targetLang = current.targetLang
+        val request = Request.Builder().url("$GEMINI_WS_URL?key=${current.apiKey}").build()
         isSetupComplete = false
 
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
@@ -53,6 +101,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 Log.d(TAG, "Raw message: $text")
                 try {
                     val json = JSONObject(text)
+
+                    val resumption = json.optJSONObject("sessionResumptionUpdate")
+                        ?: json.optJSONObject("session_resumption_update")
+                    if (resumption != null) {
+                        val handle = resumption.optString("newHandle", resumption.optString("new_handle", ""))
+                        if (handle.isNotEmpty()) resumeHandle = handle
+                    }
 
                     if (json.has("serverContent") || json.has("server_content")) {
                         val serverContent = json.optJSONObject("serverContent") ?: json.optJSONObject("server_content")
@@ -112,11 +167,16 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                             }
                         }
                     } else if (json.has("setupComplete") || json.has("setup_complete")) {
-                        isSetupComplete = true
+                        synchronized(pendingAudio) {
+                            pendingAudio.forEach { sendAudioNow(it) }
+                            pendingAudio.clear()
+                            isSetupComplete = true
+                        }
+                        val again = attempts > 0
+                        readyAt = SystemClock.elapsedRealtime()
                         Log.d(TAG, "Gemini Setup Complete - Ready for audio streaming")
                         onStatusChanged?.invoke("Gemini Ready")
-                        pendingAudio.forEach { sendAudioNow(it) }
-                        pendingAudio.clear()
+                        if (again) onStatusChanged?.invoke("Reconnected")
                     } else if (json.has("error")) {
                         val errMessage = json.getJSONObject("error").optString("message", "Unknown error")
                         Log.e(TAG, "API Error: $errMessage")
@@ -134,17 +194,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                if (webSocket !== this@ALADWebSocketManager.webSocket) return
-                isSetupComplete = false
                 Log.d(TAG, "Closing: $code $reason")
-                onStatusChanged?.invoke("Disconnected: $reason")
+                webSocket.close(1000, null)
+                connectionLost(webSocket, code, reason)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                if (webSocket !== this@ALADWebSocketManager.webSocket) return
-                isSetupComplete = false
                 Log.e(TAG, "WebSocket error", t)
-                onStatusChanged?.invoke("Error: ${t.message}")
+                connectionLost(webSocket, response?.code ?: 0, t.message ?: "network")
             }
         })
     }
@@ -188,7 +245,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 put("inputAudioTranscription", JSONObject())
                 put("outputAudioTranscription", JSONObject())
                 put("sessionResumption", JSONObject().apply {
-                    put("handle", JSONObject.NULL)
+                    put("handle", resumeHandle ?: JSONObject.NULL)
                 })
             })
         }
@@ -200,10 +257,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     fun sendAudioData(pcmData: ByteArray) {
         val base64Audio = Base64.encodeToString(pcmData, Base64.NO_WRAP)
-        if (!isSetupComplete) {
-            pendingAudio.add(base64Audio)
-            if (pendingAudio.size > 8) pendingAudio.removeAt(0)
-            return
+        synchronized(pendingAudio) {
+            if (!isSetupComplete) {
+                // Keeps the last 3 seconds while the connection comes back
+                pendingAudio.add(base64Audio)
+                if (pendingAudio.size > 75) pendingAudio.removeAt(0)
+                return
+            }
         }
         sendAudioNow(base64Audio)
     }
@@ -220,9 +280,12 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         webSocket?.send(inputPayload.toString())
     }
 
+    @Synchronized
     fun disconnect() {
+        params = null
+        handler.removeCallbacks(retry)
         isSetupComplete = false
-        pendingAudio.clear()
+        synchronized(pendingAudio) { pendingAudio.clear() }
         val oldSocket = webSocket
         webSocket = null
         oldSocket?.close(1000, "User requested stop")
