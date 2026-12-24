@@ -3,13 +3,17 @@ package com.alad.app.presentation
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alad.app.R
+import com.alad.app.core.TokenMeter
+import com.alad.app.core.Tokens
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
 import com.alad.app.presentation.main.RecordCard
@@ -30,6 +34,9 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
     val language by repository.targetLangFlow.collectAsState(initial = "ar")
     var typed by remember { mutableStateOf("") }
     var changing by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val tokens by TokenMeter.state.collectAsState()
+    LaunchedEffect(running) { TokenMeter.refresh(context) }
 
     Page("ALAD Direct") {
         Section {
@@ -53,8 +60,14 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text(stringResource(R.string.tokens_limit), color = TextSecondary, fontSize = 12.sp)
+                    Chips(
+                        listOf("500000" to "500 000", "1000000" to "1 M", "2000000" to "2 M", "5000000" to "5 M"),
+                        tokens.limit.toString(), true
+                    ) { TokenMeter.setLimit(context, it.toLong()) }
                     Button(
                         onClick = {
+                            if (typed.trim() != key) TokenMeter.reset(context)
                             scope.launch { repository.updateApiKey(typed.trim()) }
                             changing = false
                         },
@@ -65,6 +78,7 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                     TextButton(onClick = { typed = ""; changing = true }) {
                         Text(stringResource(R.string.live_key_change), color = TextSecondary)
                     }
+                    TokenBar(tokens)
                 }
             }
         }
@@ -115,4 +129,25 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
             color = NeonCyan
         )
     }
+}
+
+/** A thin bar with the share of today's limit already used. */
+@Composable
+private fun TokenBar(tokens: Tokens) {
+    val percent = Math.round(tokens.share * 100)
+    val color = if (tokens.share < 0.8f) NeonCyan else Color(0xFFFF6B6B)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("$percent %", color = color, fontSize = 12.sp)
+        LinearProgressIndicator(
+            progress = { tokens.share },
+            color = color,
+            modifier = Modifier.weight(1f).height(4.dp)
+        )
+    }
+    Text(
+        if (tokens.exhausted) stringResource(R.string.tokens_exhausted)
+        else stringResource(R.string.tokens_left, tokens.used, maxOf(tokens.limit - tokens.used, 0L)),
+        color = TextSecondary,
+        fontSize = 11.sp
+    )
 }

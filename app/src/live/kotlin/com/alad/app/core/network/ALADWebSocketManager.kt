@@ -16,6 +16,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     var onTextMessageReceived: ((String) -> Unit)? = null
     var onSourceTextReceived: ((String) -> Unit)? = null
     var onTurnComplete: (() -> Unit)? = null
+    var onTokensUsed: ((Long) -> Unit)? = null
     var onStatusChanged: ((String) -> Unit)? = null
 
     companion object {
@@ -107,6 +108,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     if (resumption != null) {
                         val handle = resumption.optString("newHandle", resumption.optString("new_handle", ""))
                         if (handle.isNotEmpty()) resumeHandle = handle
+                    }
+
+                    // Each message carries what it has just consumed
+                    val usage = json.optJSONObject("usageMetadata") ?: json.optJSONObject("usage_metadata")
+                    if (usage != null) {
+                        val used = usage.optLong("totalTokenCount", usage.optLong("total_token_count", 0))
+                        if (used > 0) onTokensUsed?.invoke(used)
                     }
 
                     if (json.has("serverContent") || json.has("server_content")) {

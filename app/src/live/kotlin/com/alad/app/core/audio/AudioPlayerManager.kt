@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import kotlin.math.ceil
+import kotlin.math.pow
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -53,10 +54,13 @@ class AudioPlayerManager(private val context: Context) {
             if (stream == dubStream && dubStream >= 0) {
                 // The dub channel stays full; the press changes the dub level of the app
                 val max = audioManager?.getStreamMaxVolume(stream) ?: return
-                if (value in 0 until max) {
-                    onVolumeButton?.invoke(-1)
+                val park = dubPark(max)
+                if (value >= 0 && value != park) {
+                    if (SystemClock.elapsedRealtime() - parkChangedAt > 300) {
+                        onVolumeButton?.invoke(if (value > park) 1 else -1)
+                    }
                     try {
-                        audioManager?.setStreamVolume(stream, max, 0)
+                        audioManager?.setStreamVolume(stream, park, 0)
                     } catch (e: Exception) {
                         Log.w(TAG, "Could not restore the dub volume", e)
                     }
@@ -214,6 +218,7 @@ class AudioPlayerManager(private val context: Context) {
             }
             enhancer?.release()
             audioTrack?.release()
+            audioTrack = null
             val track = buildTrack(
                 if (headphones) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM
             )
@@ -229,6 +234,7 @@ class AudioPlayerManager(private val context: Context) {
             }
             track.setVolume(if (isDubbingMuted) 0f else 1f)
             audioTrack = track
+            applyDubLevel()
         }
     }
 
@@ -243,12 +249,41 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private val limiter = Limiter()
+    @Volatile private var softwareLevel = 1f
+    private var parkChangedAt = 0L
+    private var originalRatio = 0f
+    private var originalMuted = false
+    private var originalKnown = false
+
+    /**
+     * Android says nothing when "+" is pressed on a full channel. Below 100 % the
+     * channel is therefore kept one step under full, so both buttons are heard.
+     */
+    private fun dubPark(max: Int) = if (currentVolume >= 0.999f) max else maxOf(max - 1, 1)
+
+    /** Makes each step of the slider or of the buttons sound like the same change, down to silence. */
+    private fun applyDubLevel() {
+        val manager = audioManager ?: return
+        if (dubStream < 0) return
+        try {
+            val park = dubPark(manager.getStreamMaxVolume(dubStream))
+            if (manager.getStreamVolume(dubStream) != park) {
+                parkChangedAt = SystemClock.elapsedRealtime()
+                manager.setStreamVolume(dubStream, park, 0)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not set the dub channel", e)
+        }
+        // The same 2 dB for every 5 % step, on every phone; 0 % is silent
+        softwareLevel = if (currentVolume <= 0.001f) 0f else 10f.pow((currentVolume - 1f) * 40f / 20f)
+    }
 
     private fun amplify(chunk: ByteArray): ByteArray {
         val out = chunk.copyOf()
-        val gain = currentVolume * 8f
+        // Full loudness first, then the chosen level, so the limiter does not flatten the steps
+        val level = softwareLevel
         for (i in 0 until chunk.size / 2) {
-            val v = limiter.process(sampleAt(chunk, i), gain)
+            val v = (limiter.process(sampleAt(chunk, i), 8f) * level).toInt()
             out[i * 2] = (v and 0xFF).toByte()
             out[i * 2 + 1] = (v shr 8).toByte()
         }
@@ -269,16 +304,27 @@ class AudioPlayerManager(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error setting dubbing volume", e)
         }
+        applyDubLevel()
+        if (originalKnown) applyOriginal()
     }
 
     fun setOriginalMediaAudio(volumeRatio: Float, isMuted: Boolean) {
+        originalRatio = volumeRatio
+        originalMuted = isMuted
+        originalKnown = true
+        applyOriginal()
+    }
+
+    private fun applyOriginal() {
         try {
-            val targetVolume = if (isMuted) {
+            var targetVolume = if (originalMuted) {
                 0
             } else {
                 // The slider covers the whole range, whatever the volume was at the start
-                ceil(maxMusicVolume * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
+                ceil(maxMusicVolume * originalRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
+            // Keeps "+" detectable while the dub is not yet full
+            if (targetVolume == maxMusicVolume && currentVolume < 0.999f) targetVolume--
             originalTarget = targetVolume
             sliderChangedAt = SystemClock.elapsedRealtime()
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)

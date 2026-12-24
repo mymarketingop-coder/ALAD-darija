@@ -156,4 +156,7 @@
     <string name="vol_original">مستوى الصوت الأصلي</string>
     <string name="video_saved">تم الحفظ في Movies/ALAD</string>
     <string name="video_apply_volume">أعد الحفظ بهذه المستويات</string>
+    <string name="tokens_limit">الحد اليومي المعتمد في الشريط</string>
+    <string name="tokens_left">اليوم: استُهلك %1$,d · المتبقي تقريبًا %2$,d (تقدير)</string>
+    <string name="tokens_exhausted">يقول Google إن الحصة انتهت</string>
 </resources>

@@ -156,4 +156,7 @@
     <string name="vol_original">Volume du son d\'origine</string>
     <string name="video_saved">Enregistrée dans Movies/ALAD</string>
     <string name="video_apply_volume">Réenregistrer avec ces volumes</string>
+    <string name="tokens_limit">Limite par jour utilisée par la barre</string>
+    <string name="tokens_left">Aujourd\'hui : %1$,d utilisés · reste environ %2$,d (estimation)</string>
+    <string name="tokens_exhausted">Google indique que le quota est épuisé</string>
 </resources>

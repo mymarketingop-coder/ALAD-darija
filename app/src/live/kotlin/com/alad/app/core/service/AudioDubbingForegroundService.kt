@@ -21,6 +21,7 @@ import com.alad.app.core.audio.AudioPlayerManager
 import com.alad.app.core.audio.AudioUtils
 import com.alad.app.core.network.ALADWebSocketManager
 import com.alad.app.core.record.LiveRecorder
+import com.alad.app.core.TokenMeter
 import android.widget.Toast
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
@@ -169,13 +170,14 @@ class AudioDubbingForegroundService : Service() {
                     .build()
 
                 webSocketManager = ALADWebSocketManager(okHttpClient)
+                webSocketManager?.onTokensUsed = { TokenMeter.add(applicationContext, it) }
 
                 // Initialize AudioPlayerManager if not in SUBTITLE_ONLY mode
                 if (dubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                     audioPlayerManager = AudioPlayerManager(applicationContext)
                     audioPlayerManager?.onVolumeButton = { step ->
                         DubbingSessionRepository.setDubbingVolume(
-                            DubbingSessionRepository.dubbingVolume.value + step * 0.1f
+                            DubbingSessionRepository.dubbingVolume.value + step * 0.05f
                         )
                     }
                     audioPlayerManager?.start()
@@ -186,6 +188,9 @@ class AudioDubbingForegroundService : Service() {
 
                 webSocketManager?.onStatusChanged = { status ->
                     DubbingSessionRepository.setConnectionStatus(status)
+                    if (status.startsWith("Error") &&
+                        (status.contains("quota", ignoreCase = true) || status.contains("exhaust", ignoreCase = true))
+                    ) TokenMeter.exhausted(applicationContext)
                     val message = when {
                         status == "Reconnecting (1)" -> getString(R.string.status_reconnecting)
                         status == "Reconnected" -> getString(R.string.status_reconnected)
@@ -239,6 +244,8 @@ class AudioDubbingForegroundService : Service() {
                             DubbingSessionRepository.isDubbingMuted
                         ) { vol, muted -> Pair(vol, muted) }.collect { (vol, muted) ->
                             audioPlayerManager?.setDubbingAudio(vol, muted)
+                            // Remembers a level chosen with the phone buttons
+                            repository.updateVolumeRatio(vol)
                         }
                     }
 

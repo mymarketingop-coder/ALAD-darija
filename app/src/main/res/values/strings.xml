@@ -160,4 +160,7 @@
     <string name="vol_original">Original sound volume</string>
     <string name="video_saved">Saved in Movies/ALAD</string>
     <string name="video_apply_volume">Save again with these volumes</string>
+    <string name="tokens_limit">Daily limit used by the bar</string>
+    <string name="tokens_left">Today: %1$,d used · about %2$,d left (estimate)</string>
+    <string name="tokens_exhausted">Google says the quota is used up</string>
 </resources>
