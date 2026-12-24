@@ -70,7 +70,7 @@
     <string name="badge_authoritative">حازم</string>
     <string name="badge_calm">هادئ</string>
     <string name="file_title">دبلجة فيديو</string>
-    <string name="file_hint">تُحفظ النسخة في Movies/ALAD. المدة القصوى 30 دقيقة. أبقِ التطبيق مفتوحًا.</string>
+    <string name="file_hint">تُحفظ النسخة في Movies/ALAD. عبر الإنترنت: ساعتان كحد أقصى. بدون إنترنت: لا حد للمدة (حسب المساحة والبطارية).</string>
     <string name="file_keep_original">إبقاء الصوت الأصلي منخفضًا</string>
     <string name="file_choose">اختر فيديو ودبلجه</string>
     <string name="file_cancel">إلغاء</string>
@@ -103,7 +103,7 @@
     <string name="file_voice_fenrir">Fenrir (رجل)</string>
     <string name="voice_partial">تمت الدبلجة حتى %1$d:%2$02d فقط (الحصة أو خطأ: %3$s)</string>
     <string name="record_title">تسجيل الفيديو أثناء الدبلجة المباشرة</string>
-    <string name="record_hint">يحفظ الشاشة مع الصوت المدبلج في Movies/ALAD عند الإيقاف (30 دقيقة كحد أقصى). فعّله قبل البدء. تظهر الإشعارات والأزرار العائمة في التسجيل أيضًا. التطبيقات المحمية (Netflix…) تظهر سوداء.</string>
+    <string name="record_hint">يحفظ الشاشة مع الصوت المدبلج في Movies/ALAD عند الإيقاف (ساعتان كحد أقصى). فعّله قبل البدء. تظهر الإشعارات والأزرار العائمة في التسجيل أيضًا. التطبيقات المحمية (Netflix…) تظهر سوداء.</string>
     <string name="record_landscape">أفقي (فيديو بملء الشاشة)</string>
     <string name="record_portrait">عمودي</string>
     <string name="record_running">جارٍ التسجيل…</string>
@@ -131,4 +131,18 @@
     <string name="offline_woman">امرأة</string>
     <string name="offline_man">رجل</string>
     <string name="offline_listen">استمع إلى هذا الصوت</string>
+    <string name="work_channel">التنزيل والدبلجة</string>
+    <string name="keys_label">أزرار الصوت ALAD</string>
+    <string name="keys_description">أثناء الدبلجة المباشرة فقط، تغيّر أزرار الصوت مستوى الدبلجة. لا يُقرأ أي شيء من الشاشة.</string>
+    <string name="keys_on">أزرار الصوت: تتحكم في الدبلجة فقط ✔</string>
+    <string name="keys_off">أزرار الصوت: لتتحكم جيدًا في الدبلجة فعّل «أزرار الصوت ALAD» من إمكانية الوصول</string>
+    <string name="keys_button">فتح إعدادات إمكانية الوصول</string>
+    <string name="live_title">الدبلجة المباشرة: مصدر الصوت</string>
+    <string name="live_gemini">Gemini (مفتاح ورموز)</string>
+    <string name="live_packs">الحزم المنزّلة</string>
+    <string name="live_delay">مع الحزم يتأخر الصوت عدة ثوانٍ على هاتف متوسط، وقد تُتخطى بعض الجمل. العربية الفصحى فقط.</string>
+    <string name="live_packs_ready">تم تحميل الحزم: شغّل الفيديو</string>
+    <string name="offline_retry">انقطع الاتصال، المحاولة %1$d من 8…</string>
+    <string name="offline_no_network">لا يوجد اتصال بالإنترنت. تأكد أن المتصفح يفتح github.com وأوقف VPN أو مانع الإعلانات أو DNS الخاص أو موفّر البيانات.</string>
+    <string name="file_no_space">المساحة غير كافية: وفّر 500 ميغابايت على الأقل</string>
 </resources>

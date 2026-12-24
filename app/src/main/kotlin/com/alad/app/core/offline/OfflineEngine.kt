@@ -44,6 +44,72 @@ object OfflineEngine {
 
     private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
 
+    /** Cuts 16 kHz sound into sentences and writes down what is said. Feed it 512 samples at a time. */
+    class Listener(context: Context, private val language: String, longest: Float, silence: Float) {
+        private val vad = Vad(
+            config = VadModelConfig(
+                sileroVadModelConfig = SileroVadModelConfig(
+                    model = OfflinePacks.vad(context).path,
+                    threshold = 0.4f,
+                    minSilenceDuration = silence,
+                    maxSpeechDuration = longest
+                ),
+                sampleRate = SEND_RATE
+            )
+        )
+        private val recognizer: OfflineRecognizer
+
+        init {
+            val asr = OfflinePacks.asrDir(context)
+            recognizer = OfflineRecognizer(
+                config = OfflineRecognizerConfig(
+                    modelConfig = OfflineModelConfig(
+                        whisper = OfflineWhisperModelConfig(
+                            encoder = File(asr, "base-encoder.int8.onnx").path,
+                            decoder = File(asr, "base-decoder.int8.onnx").path,
+                            language = language,
+                            task = "transcribe"
+                        ),
+                        tokens = File(asr, "base-tokens.txt").path,
+                        modelType = "whisper",
+                        numThreads = threads()
+                    )
+                )
+            )
+        }
+
+        fun add(samples: FloatArray) = vad.acceptWaveform(samples)
+
+        fun end() = vad.flush()
+
+        fun hasSentence() = !vad.empty()
+
+        /** The next finished sentence, or null if it held no words. */
+        fun next(): Heard? {
+            val segment = vad.front()
+            vad.pop()
+            val stream = recognizer.createStream()
+            try {
+                stream.acceptWaveform(segment.samples, SEND_RATE)
+                recognizer.decode(stream)
+                val result = recognizer.getResult(stream)
+                val text = result.text.trim()
+                if (text.none { it.isLetter() }) return null
+                val start = segment.start.toDouble() / SEND_RATE
+                val end = start + segment.samples.size.toDouble() / SEND_RATE
+                val spoken = language.ifEmpty { result.lang.filter { it.isLetter() } }
+                return Heard(Line(start, end, text), spoken)
+            } finally {
+                stream.release()
+            }
+        }
+
+        fun release() {
+            recognizer.release()
+            vad.release()
+        }
+    }
+
     /** Listens to the 16 kHz soundtrack. [language] may be empty to detect it. */
     fun transcribe(
         context: Context,
@@ -52,55 +118,13 @@ object OfflineEngine {
         job: CoroutineContext,
         onProgress: (Float) -> Unit
     ): List<Heard> {
-        val asr = OfflinePacks.asrDir(context)
-        val vad = Vad(
-            config = VadModelConfig(
-                sileroVadModelConfig = SileroVadModelConfig(
-                    model = OfflinePacks.vad(context).path,
-                    threshold = 0.4f,
-                    minSilenceDuration = 0.35f,
-                    maxSpeechDuration = 12f
-                ),
-                sampleRate = SEND_RATE
-            )
-        )
-        val recognizer = OfflineRecognizer(
-            config = OfflineRecognizerConfig(
-                modelConfig = OfflineModelConfig(
-                    whisper = OfflineWhisperModelConfig(
-                        encoder = File(asr, "base-encoder.int8.onnx").path,
-                        decoder = File(asr, "base-decoder.int8.onnx").path,
-                        language = language,
-                        task = "transcribe"
-                    ),
-                    tokens = File(asr, "base-tokens.txt").path,
-                    modelType = "whisper",
-                    numThreads = threads()
-                )
-            )
-        )
+        val listener = Listener(context, language, 12f, 0.35f)
         val heard = mutableListOf<Heard>()
 
         fun drain() {
-            while (!vad.empty()) {
+            while (listener.hasSentence()) {
                 job.ensureActive()
-                val segment = vad.front()
-                vad.pop()
-                val stream = recognizer.createStream()
-                try {
-                    stream.acceptWaveform(segment.samples, SEND_RATE)
-                    recognizer.decode(stream)
-                    val result = recognizer.getResult(stream)
-                    val text = result.text.trim()
-                    if (text.any { it.isLetter() }) {
-                        val start = segment.start.toDouble() / SEND_RATE
-                        val end = start + segment.samples.size.toDouble() / SEND_RATE
-                        val spoken = language.ifEmpty { result.lang.filter { it.isLetter() } }
-                        heard += Heard(Line(start, end, text), spoken)
-                    }
-                } finally {
-                    stream.release()
-                }
+                listener.next()?.let { heard += it }
             }
         }
 
@@ -118,17 +142,16 @@ object OfflineEngine {
                         n += r
                     }
                     if (n < bytes.size) break
-                    vad.acceptWaveform(FloatArray(512) { sampleAt(bytes, it) / 32768f })
+                    listener.add(FloatArray(512) { sampleAt(bytes, it) / 32768f })
                     done += n
                     drain()
                     if (done % (bytes.size * 64) == 0L) onProgress(done.toFloat() / total)
                 }
             }
-            vad.flush()
+            listener.end()
             drain()
         } finally {
-            recognizer.release()
-            vad.release()
+            listener.release()
         }
         return heard
     }
@@ -175,7 +198,12 @@ object OfflineEngine {
     }
 
     /** The voice engine. Voices 0 to 4 are women, 5 to 9 are men. */
-    class Speaker(context: Context, private val language: String, private val voice: Int) {
+    class Speaker(
+        context: Context,
+        private val language: String,
+        private val voice: Int,
+        private val steps: Int = 8
+    ) {
         private val tts: OfflineTts
 
         init {
@@ -202,13 +230,13 @@ object OfflineEngine {
         private fun generate(text: String, speed: Float): Pair<FloatArray, Int> {
             val audio = tts.generateWithConfig(
                 text,
-                GenerationConfig(sid = voice, speed = speed, numSteps = 8, extra = mapOf("lang" to language))
+                GenerationConfig(sid = voice, speed = speed, numSteps = steps, extra = mapOf("lang" to language))
             )
             return audio.samples to audio.sampleRate
         }
 
         /** 24 kHz mono. Speaks a little faster when the sentence does not fit in [seconds]. */
-        fun speak(text: String, seconds: Double): ByteArray {
+        fun speak(text: String, seconds: Double, level: Float = 0.25f): ByteArray {
             var (samples, rate) = generate(text, 1.05f)
             val length = samples.size.toDouble() / rate
             if (seconds > 0 && length > seconds * 1.15) {
@@ -218,7 +246,7 @@ object OfflineEngine {
             // The mixer amplifies the dub four times, so the peak is kept at a quarter
             var peak = 0f
             for (s in samples) peak = maxOf(peak, abs(s))
-            val gain = if (peak > 0.01f) 0.25f / peak else 0f
+            val gain = if (peak > 0.01f) level / peak else 0f
             val pcm = ShortArray(samples.size) { (samples[it] * gain * 32767f).toInt().toShort() }
             return Resampler(rate, MIX_RATE).process(pcm).toBytes()
         }

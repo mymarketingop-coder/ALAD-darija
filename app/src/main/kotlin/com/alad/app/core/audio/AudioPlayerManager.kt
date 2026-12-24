@@ -48,8 +48,22 @@ class AudioPlayerManager(private val context: Context) {
     var onVolumeButton: ((Int) -> Unit)? = null
     private val volumeReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return
+            val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
             val value = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+            if (stream == dubStream && dubStream >= 0) {
+                // The dub channel stays full; the press changes the dub level of the app
+                val max = audioManager?.getStreamMaxVolume(stream) ?: return
+                if (value in 0 until max) {
+                    onVolumeButton?.invoke(-1)
+                    try {
+                        audioManager?.setStreamVolume(stream, max, 0)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not restore the dub volume", e)
+                    }
+                }
+                return
+            }
+            if (stream != AudioManager.STREAM_MUSIC) return
             if (originalTarget < 0 || value < 0 || value == originalTarget) return
             // Ignore late notices caused by the slider itself
             if (SystemClock.elapsedRealtime() - sliderChangedAt > 500) {

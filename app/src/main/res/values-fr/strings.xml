@@ -70,7 +70,7 @@
     <string name="badge_authoritative">Assurée</string>
     <string name="badge_calm">Calme</string>
     <string name="file_title">Doubler une vidéo</string>
-    <string name="file_hint">La copie est enregistrée dans Movies/ALAD. 30 minutes maximum. Gardez l\'application ouverte.</string>
+    <string name="file_hint">La copie est enregistrée dans Movies/ALAD. En ligne : 30 minutes maximum. Hors ligne : pas de limite de durée (selon l\'espace et la batterie).</string>
     <string name="file_keep_original">Garder le son d\'origine en faible</string>
     <string name="file_choose">Choisir une vidéo et la doubler</string>
     <string name="file_cancel">Annuler</string>
@@ -103,7 +103,7 @@
     <string name="file_voice_fenrir">Fenrir (homme)</string>
     <string name="voice_partial">Doublée seulement jusqu\'à %1$d:%2$02d (quota ou erreur : %3$s)</string>
     <string name="record_title">Enregistrer la vidéo pendant le doublage en direct</string>
-    <string name="record_hint">Enregistre l\'écran avec la voix doublée dans Movies/ALAD à l\'arrêt (30 min max). Activez avant de démarrer. Les notifications et boutons flottants sont aussi filmés. Les applications protégées (Netflix…) donnent un écran noir.</string>
+    <string name="record_hint">Enregistre l\'écran avec la voix doublée dans Movies/ALAD à l\'arrêt (2 h max). Activez avant de démarrer. Les notifications et boutons flottants sont aussi filmés. Les applications protégées (Netflix…) donnent un écran noir.</string>
     <string name="record_landscape">Paysage (vidéo plein écran)</string>
     <string name="record_portrait">Portrait</string>
     <string name="record_running">Enregistrement en cours…</string>
@@ -131,4 +131,18 @@
     <string name="offline_woman">Femme</string>
     <string name="offline_man">Homme</string>
     <string name="offline_listen">Écouter cette voix</string>
+    <string name="work_channel">Téléchargements et doublage</string>
+    <string name="keys_label">ALAD boutons de volume</string>
+    <string name="keys_description">Seulement pendant le doublage en direct, les boutons de volume changent le volume du doublage. Rien n\'est lu à l\'écran.</string>
+    <string name="keys_on">Boutons de volume : ils règlent seulement le doublage ✔</string>
+    <string name="keys_off">Boutons de volume : pour qu\'ils règlent bien le doublage, activez « ALAD boutons de volume » dans Accessibilité</string>
+    <string name="keys_button">Ouvrir les réglages d\'accessibilité</string>
+    <string name="live_title">Doublage en direct : source de la voix</string>
+    <string name="live_gemini">Gemini (clé, tokens)</string>
+    <string name="live_packs">Packs téléchargés</string>
+    <string name="live_delay">Avec les packs, la voix arrive avec plusieurs secondes de retard sur un téléphone modeste, et des phrases peuvent être sautées. Arabe classique uniquement.</string>
+    <string name="live_packs_ready">Packs chargés : lancez votre vidéo</string>
+    <string name="offline_retry">Connexion coupée, essai %1$d sur 8…</string>
+    <string name="offline_no_network">Pas d\'accès à Internet. Vérifiez que le navigateur ouvre github.com, et coupez VPN, bloqueur de publicité, DNS privé ou économiseur de données.</string>
+    <string name="file_no_space">Espace insuffisant : libérez au moins 500 Mo</string>
 </resources>

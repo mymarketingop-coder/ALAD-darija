@@ -82,7 +82,9 @@ object FileDubber {
         val apiKey = if (options.offline) "" else prefs.apiKeyFlow.first()
         if (!options.offline && apiKey.isBlank()) error(app.getString(R.string.file_no_key))
         if (options.offline && !OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
-        checkVideo(app, video, MAX_MINUTES)
+        // The limit comes from the free requests of the online service; the packs have none
+        checkVideo(app, video, if (options.offline) 24 * 60 else MAX_MINUTES)
+        if (dir.usableSpace < 500L * 1024 * 1024) error(app.getString(R.string.file_no_space))
 
         val send = File(dir, "send.pcm")
         val original = File(dir, "original.pcm")

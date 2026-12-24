@@ -74,7 +74,7 @@
     <string name="badge_authoritative">Authoritative</string>
     <string name="badge_calm">Calm</string>
     <string name="file_title">Dub a video file</string>
-    <string name="file_hint">The copy is saved in Movies/ALAD. Up to 30 minutes. Keep the app open.</string>
+    <string name="file_hint">The copy is saved in Movies/ALAD. Online: 30 minutes max. Offline: no length limit (depends on space and battery).</string>
     <string name="file_keep_original">Keep the original sound quietly</string>
     <string name="file_choose">Choose a video and dub it</string>
     <string name="file_cancel">Cancel</string>
@@ -107,7 +107,7 @@
     <string name="file_voice_fenrir">Fenrir (man)</string>
     <string name="voice_partial">Dubbed up to %1$d:%2$02d only (quota or error: %3$s)</string>
     <string name="record_title">Record the video during live dubbing</string>
-    <string name="record_hint">Saves the screen with the dubbed voice in Movies/ALAD when you stop (30 min max). Turn this on before starting. Notifications and floating buttons are recorded too. Protected apps (Netflix…) record black.</string>
+    <string name="record_hint">Saves the screen with the dubbed voice in Movies/ALAD when you stop (2 hours max). Turn this on before starting. Notifications and floating buttons are recorded too. Protected apps (Netflix…) record black.</string>
     <string name="record_landscape">Landscape (full screen video)</string>
     <string name="record_portrait">Portrait</string>
     <string name="record_running">Recording…</string>
@@ -135,4 +135,18 @@
     <string name="offline_woman">Woman</string>
     <string name="offline_man">Man</string>
     <string name="offline_listen">Listen to this voice</string>
+    <string name="work_channel">Downloads and dubbing</string>
+    <string name="keys_label">ALAD volume buttons</string>
+    <string name="keys_description">Only while live dubbing runs, the volume buttons change the dub volume. Nothing on the screen is read.</string>
+    <string name="keys_on">Volume buttons: they control the dub only ✔</string>
+    <string name="keys_off">Volume buttons: for reliable control of the dub, turn on “ALAD volume buttons” in Accessibility</string>
+    <string name="keys_button">Open Accessibility settings</string>
+    <string name="live_title">Live dubbing: voice source</string>
+    <string name="live_gemini">Gemini (key, tokens)</string>
+    <string name="live_packs">Downloaded packs</string>
+    <string name="live_delay">With the packs the voice comes several seconds late on a modest phone, and sentences may be skipped. Standard Arabic only.</string>
+    <string name="live_packs_ready">Packs loaded: play your video</string>
+    <string name="offline_retry">Connection cut, retry %1$d of 8…</string>
+    <string name="offline_no_network">No Internet access. Check that the browser opens github.com, and turn off VPN, ad blocker, private DNS or data saver.</string>
+    <string name="file_no_space">Not enough space: free at least 500 MB</string>
 </resources>

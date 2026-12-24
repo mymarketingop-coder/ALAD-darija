@@ -36,7 +36,7 @@ data class RecordState(val recording: Boolean = false, val saving: Boolean = fal
 /** Records the screen with the dubbed voice during live dubbing, then saves it in Movies/ALAD. */
 object LiveRecorder {
     private const val TAG = "LiveRecorder"
-    private const val MAX_MS = 30 * 60 * 1000
+    private const val MAX_MS = 120 * 60 * 1000
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val _state = MutableStateFlow(RecordState())
     val state: StateFlow<RecordState> = _state

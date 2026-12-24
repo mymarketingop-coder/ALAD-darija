@@ -24,6 +24,7 @@ import com.alad.app.core.LocaleHelper
 import com.alad.app.core.dub.FileDubOptions
 import com.alad.app.core.dub.FileDubber
 import com.alad.app.core.offline.OfflinePacks
+import com.alad.app.core.service.DubWorkService
 import com.alad.app.ui.theme.*
 
 @Composable
@@ -92,6 +93,7 @@ fun FileDubCard(enabled: Boolean) {
                 context, uri,
                 FileDubOptions(style, voice, keepOriginal, offline, source, target, offlineVoice)
             )
+            DubWorkService.start(context)
         }
     }
 

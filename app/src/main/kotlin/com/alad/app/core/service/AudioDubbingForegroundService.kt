@@ -21,6 +21,8 @@ import com.alad.app.core.audio.AudioPlayerManager
 import com.alad.app.core.audio.AudioUtils
 import com.alad.app.core.network.ALADWebSocketManager
 import com.alad.app.core.record.LiveRecorder
+import com.alad.app.core.offline.LiveOfflineDubber
+import com.alad.app.core.offline.OfflinePacks
 import android.widget.Toast
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
@@ -69,6 +71,7 @@ class AudioDubbingForegroundService : Service() {
     private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
     private var pendingTake: LiveRecorder.Take? = null
+    private var offlineDubber: LiveOfflineDubber? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -220,7 +223,48 @@ class AudioDubbingForegroundService : Service() {
                     }
                 }
 
-                webSocketManager?.connect(
+                val ui = getSharedPreferences("alad_ui", Context.MODE_PRIVATE)
+                val usePacks = ui.getBoolean("live_offline", false)
+                if (usePacks && !OfflinePacks.isReady(applicationContext)) {
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(applicationContext, R.string.offline_need_packs, Toast.LENGTH_LONG).show()
+                        stopDubbing()
+                        finishService()
+                    }
+                    return@launch
+                }
+                if (usePacks) {
+                    DubbingSessionRepository.setConnectionStatus("Loading packs")
+                    offlineDubber = LiveOfflineDubber(
+                        applicationContext,
+                        ui.getString("live_source", "") ?: "",
+                        ui.getString("live_target", "ar") ?: "ar",
+                        ui.getInt("live_voice", 0),
+                        onReady = {
+                            DubbingSessionRepository.setConnectionStatus("Gemini Ready")
+                            Handler(Looper.getMainLooper()).post {
+                                Toast.makeText(applicationContext, R.string.live_packs_ready, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onHeard = { DubbingSessionRepository.appendSourceSubtitleText(it) },
+                        onLine = {
+                            DubbingSessionRepository.appendSubtitleText(it)
+                            DubbingSessionRepository.onTurnComplete()
+                        },
+                        onSound = { audio ->
+                            if (activeDubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
+                                audioPlayerManager?.playAudioData(audio)
+                                LiveRecorder.addDub(audio)
+                            }
+                        },
+                        onError = { message ->
+                            DubbingSessionRepository.setConnectionStatus("Error: $message")
+                            Handler(Looper.getMainLooper()).post {
+                                Toast.makeText(applicationContext, message.take(150), Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    ).also { it.start() }
+                } else webSocketManager?.connect(
                     apiKey = apiKey,
                     sourceLang = "",
                     targetLang = targetLang,
@@ -274,7 +318,7 @@ class AudioDubbingForegroundService : Service() {
                             repository.targetLangFlow,
                             repository.targetDialectFlow
                         ) { lang, dialect -> Pair(lang, dialect) }.collect { (newLang, newDialect) ->
-                            if (newLang != activeLang || newDialect != activeDialect) {
+                            if (!usePacks && (newLang != activeLang || newDialect != activeDialect)) {
                                 activeLang = newLang
                                 activeDialect = newDialect
                                 val currentKey = repository.apiKeyFlow.first()
@@ -302,7 +346,7 @@ class AudioDubbingForegroundService : Service() {
                         LiveRecorder.start(applicationContext, projection)
                     }
                     audioCaptureManager?.startCapture(projection, appUid) { pcmData ->
-                        webSocketManager?.sendAudioData(pcmData)
+                        offlineDubber?.add(pcmData) ?: webSocketManager?.sendAudioData(pcmData)
                         val gain = if (DubbingSessionRepository.isOriginalMuted.value) 0f
                             else DubbingSessionRepository.originalVolumeRatio.value * 0.6f
                         LiveRecorder.addSource(pcmData, gain)
@@ -325,6 +369,9 @@ class AudioDubbingForegroundService : Service() {
 
         audioCaptureManager?.stopCapture()
         audioCaptureManager = null
+
+        offlineDubber?.stop()
+        offlineDubber = null
 
         LiveRecorder.stop()?.let { pendingTake = it }
 

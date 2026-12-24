@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.alad.app.R
 import com.alad.app.core.offline.OfflineEngine
 import com.alad.app.core.offline.OfflinePacks
+import com.alad.app.core.service.DubWorkService
 import com.alad.app.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,7 +65,14 @@ fun OfflineOptions(
     }
     if (!packs.ready || packs.running) {
         Button(
-            onClick = { if (packs.running) OfflinePacks.cancel() else OfflinePacks.download(context) },
+            onClick = {
+                if (packs.running) {
+                    OfflinePacks.cancel()
+                } else {
+                    OfflinePacks.download(context)
+                    DubWorkService.start(context)
+                }
+            },
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(stringResource(if (packs.running) R.string.file_cancel else R.string.offline_download))

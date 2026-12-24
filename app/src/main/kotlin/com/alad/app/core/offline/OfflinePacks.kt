@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,9 @@ import okhttp3.Request
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
@@ -89,10 +93,9 @@ object OfflinePacks {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "Download failed", e)
-                _state.value = PackState(
-                    ready = isReady(app),
-                    message = app.getString(R.string.offline_failed, (e.message ?: "").take(200))
-                )
+                val reason = if (e is UnknownHostException) app.getString(R.string.offline_no_network)
+                else (e.message ?: "").take(200)
+                _state.value = PackState(ready = isReady(app), message = app.getString(R.string.offline_failed, reason))
             }
         }
     }
@@ -101,16 +104,45 @@ object OfflinePacks {
         job?.cancel()
     }
 
+    /** Tries several times and continues a half-downloaded file where it stopped. */
     private suspend fun fetch(app: Context, client: OkHttpClient, url: String, out: File, step: Int) {
         val part = File(out.path + ".part")
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) error("HTTP ${response.code} ${out.name}")
-            val body = response.body ?: error("empty")
-            val total = body.contentLength()
-            var done = 0L
+        var attempt = 0
+        while (true) {
+            val before = part.length()
+            try {
+                fetchOnce(app, client, url, part, step)
+                break
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                // Progress since the last cut starts the count again
+                if (part.length() > before + 1_000_000) attempt = 0
+                if (++attempt > 8) throw e
+                _state.value = _state.value.copy(message = app.getString(R.string.offline_retry, attempt))
+                delay(minOf(3000L * attempt, 15_000L))
+            }
+        }
+        if (!part.renameTo(out)) error(out.name)
+    }
+
+    private suspend fun fetchOnce(app: Context, client: OkHttpClient, url: String, part: File, step: Int) {
+        val have = if (part.exists()) part.length() else 0L
+        val request = Request.Builder().url(url)
+        if (have > 0) request.header("Range", "bytes=$have-")
+        client.newCall(request.build()).execute().use { response ->
+            if (response.code == 416) {
+                part.delete()
+                throw IOException("restart")
+            }
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val resumed = response.code == 206
+            val body = response.body ?: throw IOException("empty")
+            var done = if (resumed) have else 0L
+            val total = if (body.contentLength() > 0) done + body.contentLength() else -1L
             var shown = 0L
             body.byteStream().use { input ->
-                part.outputStream().use { output ->
+                FileOutputStream(part, resumed).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         coroutineContext.ensureActive()
@@ -129,9 +161,8 @@ object OfflinePacks {
                     }
                 }
             }
-            if (total > 0 && done != total) error(out.name)
+            if (total > 0 && done < total) throw IOException("cut")
         }
-        if (!part.renameTo(out)) error(out.name)
     }
 
     private suspend fun archive(
