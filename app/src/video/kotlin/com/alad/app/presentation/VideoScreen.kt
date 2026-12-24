@@ -1,0 +1,235 @@
+package com.alad.app.presentation
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.alad.app.R
+import com.alad.app.core.dub.FileDubOptions
+import com.alad.app.core.dub.FileDubber
+import com.alad.app.core.offline.OfflineEngine
+import com.alad.app.core.offline.OfflinePacks
+import com.alad.app.core.service.DubWorkService
+import com.alad.app.ui.theme.NeonCyan
+import com.alad.app.ui.theme.TextSecondary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+@Composable
+fun VideoScreen() {
+    val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val saved = remember { context.getSharedPreferences("alad_ui", Context.MODE_PRIVATE) }
+    val state by FileDubber.state.collectAsState()
+    val packs by OfflinePacks.state.collectAsState()
+    var source by remember { mutableStateOf(saved.getString("offline_source", "en") ?: "en") }
+    var target by remember { mutableStateOf(saved.getString("offline_target", "ar") ?: "ar") }
+    var voice by remember { mutableStateOf(saved.getInt("offline_voice", 0)) }
+    var dub by remember { mutableStateOf(saved.getFloat("dub_volume", 1f)) }
+    var original by remember { mutableStateOf(saved.getFloat("original_volume", 0.2f)) }
+    var kept by remember { mutableStateOf(OfflinePacks.canKeep(context)) }
+    var confirm by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            FileDubber.start(context, uri, FileDubOptions(source, target, voice, dub, original))
+            DubWorkService.start(context)
+        }
+    }
+    val storage = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        kept = OfflinePacks.canKeep(context)
+        OfflinePacks.refresh(context)
+    }
+
+    // Looks again when coming back from the Android settings
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                kept = OfflinePacks.canKeep(context)
+                OfflinePacks.refresh(context)
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(state.running) {
+        view.keepScreenOn = state.running
+        onDispose { view.keepScreenOn = false }
+    }
+
+    fun keep() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + context.packageName)
+                    )
+                )
+            } catch (e: Exception) {
+                Toast.makeText(context, e.message ?: "", Toast.LENGTH_LONG).show()
+            }
+        } else {
+            storage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        }
+    }
+
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            text = { Text(stringResource(R.string.packs_delete_question)) },
+            confirmButton = {
+                TextButton(onClick = { confirm = false; OfflinePacks.delete(context) }) {
+                    Text(stringResource(R.string.packs_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.file_cancel)) }
+            }
+        )
+    }
+
+    val busy = state.running || packs.running
+
+    Page("ALAD Vidéo") {
+        Section {
+            if (packs.running) LinearProgressIndicator(progress = { packs.progress }, modifier = Modifier.fillMaxWidth())
+            if (packs.message.isNotEmpty()) Text(packs.message, color = NeonCyan, fontSize = 13.sp)
+            else if (packs.ready) Text(stringResource(R.string.offline_ready), color = NeonCyan, fontSize = 13.sp)
+            Text(
+                stringResource(if (kept) R.string.packs_keep_on else R.string.packs_keep_off),
+                color = TextSecondary, fontSize = 12.sp
+            )
+            if (!kept) {
+                OutlinedButton(onClick = { keep() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.packs_keep_button))
+                }
+            }
+            if (!packs.ready || packs.running) {
+                Button(
+                    onClick = {
+                        if (packs.running) OfflinePacks.cancel() else {
+                            OfflinePacks.download(context)
+                            DubWorkService.start(context)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(if (packs.running) R.string.file_cancel else R.string.offline_download))
+                }
+            }
+            if (packs.ready && !busy) {
+                TextButton(onClick = { confirm = true }) {
+                    Text(stringResource(R.string.packs_delete), color = TextSecondary)
+                }
+            }
+        }
+
+        Section {
+            Text(stringResource(R.string.offline_source), color = Color.White)
+            Chips(
+                listOf(
+                    "en" to "English", "fr" to "Français", "ar" to "العربية", "es" to "Español",
+                    "" to stringResource(R.string.offline_auto)
+                ),
+                source, !busy
+            ) { source = it; saved.edit().putString("offline_source", it).apply() }
+            Text(stringResource(R.string.offline_target), color = Color.White)
+            Chips(listOf("ar" to "العربية", "fr" to "Français", "en" to "English"), target, !busy) {
+                target = it
+                saved.edit().putString("offline_target", it).apply()
+            }
+            Text(stringResource(R.string.file_voice), color = Color.White)
+            val woman = stringResource(R.string.offline_woman)
+            val man = stringResource(R.string.offline_man)
+            Chips(
+                (0..9).map { it.toString() to if (it < 5) "$woman ${it + 1}" else "$man ${it - 4}" },
+                voice.toString(), !busy
+            ) { voice = it.toInt(); saved.edit().putInt("offline_voice", voice).apply() }
+            TextButton(
+                onClick = {
+                    playing = true
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { OfflineEngine.preview(context, target, voice) }
+                        } catch (e: Exception) {
+                            Toast.makeText(context, e.message ?: "", Toast.LENGTH_LONG).show()
+                        } finally {
+                            playing = false
+                        }
+                    }
+                },
+                enabled = packs.ready && !busy && !playing
+            ) { Text("▶ " + stringResource(R.string.offline_listen)) }
+        }
+
+        Section {
+            VolumeRow(
+                stringResource(R.string.vol_dub), dub,
+                onChange = { dub = it }, onDone = { saved.edit().putFloat("dub_volume", dub).apply() }
+            )
+            VolumeRow(
+                stringResource(R.string.vol_original), original,
+                onChange = { original = it },
+                onDone = { saved.edit().putFloat("original_volume", original).apply() }
+            )
+            if (state.canRemix && !state.running) {
+                OutlinedButton(
+                    onClick = {
+                        FileDubber.remix(context, dub, original)
+                        DubWorkService.start(context)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(stringResource(R.string.video_apply_volume)) }
+            }
+        }
+
+        Button(
+            onClick = { if (state.running) FileDubber.cancel() else picker.launch(arrayOf("video/*")) },
+            enabled = state.running || (packs.ready && !packs.running),
+            modifier = Modifier.fillMaxWidth().height(64.dp)
+        ) {
+            Text(stringResource(if (state.running) R.string.file_cancel else R.string.file_choose), fontSize = 18.sp)
+        }
+        if (state.running) LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
+        if (state.message.isNotEmpty()) Text(state.message, color = NeonCyan)
+        state.result?.let { uri ->
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, "video/mp4")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        )
+                    } catch (e: Exception) {
+                        Toast.makeText(context, e.message ?: "", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.file_open)) }
+        }
+    }
+}

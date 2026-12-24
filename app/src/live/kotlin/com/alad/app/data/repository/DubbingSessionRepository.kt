@@ -42,7 +42,7 @@ object DubbingSessionRepository {
     val isSubtitleOverlayVisible: StateFlow<Boolean> = _isSubtitleOverlayVisible.asStateFlow()
 
     // Real-time audio mixer session controls
-    private val _dubbingVolume = MutableStateFlow(0.7f)
+    private val _dubbingVolume = MutableStateFlow(1.0f)
     val dubbingVolume: StateFlow<Float> = _dubbingVolume.asStateFlow()
 
     private val _isDubbingMuted = MutableStateFlow(false)

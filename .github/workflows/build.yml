@@ -27,7 +27,12 @@ jobs:
           https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
 
     - name: Build debug APK
-      run: bash ./gradlew assembleDebug
+      # A second try covers short failures of the download servers
+      run: |
+        bash ./gradlew assembleDebug || (sleep 60 && bash ./gradlew assembleDebug)
+        mkdir -p out
+        cp app/build/outputs/apk/live/debug/app-live-debug.apk out/ALAD-Direct.apk
+        cp app/build/outputs/apk/video/debug/app-video-debug.apk out/ALAD-Video.apk
 
     - name: Publish APK in Releases
       uses: softprops/action-gh-release@v2
@@ -35,4 +40,4 @@ jobs:
         tag_name: build-${{ github.run_number }}
         name: ALAD darija - build ${{ github.run_number }}
         target_commitish: ${{ github.sha }}
-        files: app/build/outputs/apk/debug/app-debug.apk
+        files: out/*.apk

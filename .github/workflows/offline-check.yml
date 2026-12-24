@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
-    paths: [ ".github/offline_check.py", ".github/workflows/offline-check.yml", "app/src/main/kotlin/com/alad/app/core/offline/**" ]
+    paths: [ ".github/offline_check.py", ".github/workflows/offline-check.yml", "app/src/video/kotlin/com/alad/app/core/offline/**" ]
 
 jobs:
   check:

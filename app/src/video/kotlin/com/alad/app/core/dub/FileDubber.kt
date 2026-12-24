@@ -1,0 +1,139 @@
+package com.alad.app.core.dub
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import com.alad.app.R
+import com.alad.app.core.LocaleHelper
+import com.alad.app.core.offline.OfflineEngine
+import com.alad.app.core.offline.OfflinePacks
+import com.alad.app.core.saveToGallery
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import kotlin.coroutines.coroutineContext
+
+data class FileDubState(
+    val running: Boolean = false,
+    val message: String = "",
+    val progress: Float = 0f,
+    val result: Uri? = null,
+    /** The last dubbing is still at hand, so its volumes can be changed without doing it again. */
+    val canRemix: Boolean = false
+)
+
+data class FileDubOptions(
+    val sourceLanguage: String,
+    val targetLanguage: String,
+    val voice: Int,
+    val dubVolume: Float,
+    val originalVolume: Float
+)
+
+/** A sentence of the video, with its time in seconds. */
+data class Line(val start: Double, val end: Double, val text: String)
+
+/** Dubs a video file with the packs and saves the copy in Movies/ALAD. */
+object FileDubber {
+    private const val TAG = "FileDubber"
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var job: Job? = null
+    private var lastVideo: Uri? = null
+    private val _state = MutableStateFlow(FileDubState())
+    val state: StateFlow<FileDubState> = _state
+
+    private fun folder(app: Context) = File(app.cacheDir, "dub")
+
+    fun start(context: Context, video: Uri, options: FileDubOptions) {
+        work(context) { app ->
+            lastVideo = null
+            val dir = folder(app).apply { deleteRecursively(); mkdirs() }
+            if (!OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
+            checkVideo(app, video, 24 * 60)
+            if (dir.usableSpace < 500L * 1024 * 1024) error(app.getString(R.string.file_no_space))
+            val send = File(dir, "send.pcm")
+            decodeAudio(app, video, send, File(dir, "original.pcm"), coroutineContext)
+            dubTrack(app, send, options, File(dir, "dub.pcm"))
+            lastVideo = video
+            save(app, video, options.dubVolume, options.originalVolume)
+        }
+    }
+
+    /** Saves a new copy of the last dubbing with other volumes. */
+    fun remix(context: Context, dubVolume: Float, originalVolume: Float) {
+        val video = lastVideo ?: return
+        work(context) { app -> save(app, video, dubVolume, originalVolume) }
+    }
+
+    private fun work(context: Context, task: suspend CoroutineScope.(Context) -> Uri) {
+        if (job?.isCompleted == false) return
+        val app = LocaleHelper.wrap(context.applicationContext)
+        _state.value = FileDubState(true, app.getString(R.string.file_preparing))
+        job = scope.launch {
+            try {
+                val saved = task(app)
+                _state.value = FileDubState(false, app.getString(R.string.video_saved), 1f, saved, true)
+            } catch (e: CancellationException) {
+                _state.value = FileDubState(false, app.getString(R.string.file_cancelled), canRemix = lastVideo != null)
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Dubbing failed", e)
+                _state.value = FileDubState(false, (e.message ?: e.toString()).take(300), canRemix = lastVideo != null)
+            }
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+    }
+
+    private suspend fun save(app: Context, video: Uri, dubVolume: Float, originalVolume: Float): Uri {
+        val dir = folder(app)
+        _state.value = FileDubState(true, app.getString(R.string.file_saving), 0.95f)
+        val mixed = File(dir, "mixed.pcm")
+        mix(File(dir, "original.pcm"), File(dir, "dub.pcm"), mixed, originalVolume, dubVolume)
+        val aac = File(dir, "audio.m4a")
+        encodeAac(mixed, aac, coroutineContext)
+        val result = File(dir, "result.mp4")
+        muxVideo(app, video, aac, result, coroutineContext)
+        val saved = saveToGallery(app, result)
+        result.delete()
+        mixed.delete()
+        return saved
+    }
+
+    private suspend fun dubTrack(app: Context, send: File, options: FileDubOptions, dub: File) {
+        val job = coroutineContext
+        _state.value = FileDubState(true, app.getString(R.string.offline_listening), 0.1f)
+        val heard = OfflineEngine.transcribe(app, send, options.sourceLanguage, job) {
+            _state.value = FileDubState(true, app.getString(R.string.offline_listening), 0.1f + 0.35f * it)
+        }
+        if (heard.isEmpty()) error(app.getString(R.string.file_no_speech))
+        _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f)
+        val lines = OfflineEngine.translate(app, heard, options.targetLanguage, job)
+        if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
+        val speaker = OfflineEngine.Speaker(app, options.targetLanguage, options.voice)
+        val timeline = DubTimeline(dub)
+        try {
+            for ((i, line) in lines.withIndex()) {
+                job.ensureActive()
+                _state.value = FileDubState(
+                    true, app.getString(R.string.file_voicing, i + 1, lines.size), 0.5f + 0.4f * i / lines.size
+                )
+                // The room left before the next sentence starts
+                val next = lines.getOrNull(i + 1)?.start ?: (line.end + 2.0)
+                timeline.add(speaker.speak(line.text, next - line.start), line.start)
+            }
+        } finally {
+            speaker.release()
+            timeline.close()
+        }
+    }
+}

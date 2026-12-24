@@ -209,10 +209,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private fun sendGeminiSetup(targetLang: String, voicePersona: String, dubbingMode: String, targetDialect: String) {
         val targetLangCode = targetLang.split("-")[0]
 
-        val dialectInstruction = com.alad.app.presentation.main.supportedDialects[targetLangCode]
-            ?.find { it.code.equals(targetDialect, ignoreCase = true) }
-            ?.promptInstruction ?: if (targetDialect.isNotEmpty()) "Speak and translate in $targetDialect dialect" else ""
-
         val setupPayload = JSONObject().apply {
             put("setup", JSONObject().apply {
                 put("model", "models/gemini-3.5-live-translate-preview")
@@ -232,14 +228,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                         put("echoTargetLanguage", true)
                     })
                 })
-
-                if (dialectInstruction.isNotEmpty()) {
-                    put("systemInstruction", JSONObject().apply {
-                        put("parts", JSONArray().put(JSONObject().apply {
-                            put("text", "You are an expert real-time AI live audio dubber. $dialectInstruction. Maintain natural pacing and high clarity.")
-                        }))
-                    })
-                }
 
                 // Direct children of BidiGenerateContentSetup according to Google Gemini Live API specification
                 put("inputAudioTranscription", JSONObject())

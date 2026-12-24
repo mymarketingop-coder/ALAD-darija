@@ -148,4 +148,16 @@
     <string name="packs_keep_button">Keep the packs after uninstalling</string>
     <string name="packs_delete">Delete the packs</string>
     <string name="packs_delete_question">Delete the offline packs from the phone?</string>
+    <string name="live_start">Start dubbing</string>
+    <string name="live_stop">Stop</string>
+    <string name="live_key">Google Gemini key</string>
+    <string name="live_key_save">Save the key</string>
+    <string name="live_key_change">Change the Google key</string>
+    <string name="live_key_missing">Paste your Google Gemini key first</string>
+    <string name="live_running">Dubbing: play your video</string>
+    <string name="live_connecting">Connecting…</string>
+    <string name="vol_dub">Dub volume</string>
+    <string name="vol_original">Original sound volume</string>
+    <string name="video_saved">Saved in Movies/ALAD</string>
+    <string name="video_apply_volume">Save again with these volumes</string>
 </resources>

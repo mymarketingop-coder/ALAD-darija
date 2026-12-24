@@ -15,7 +15,7 @@ import android.widget.Toast
 import com.alad.app.R
 import com.alad.app.core.LocaleHelper
 import com.alad.app.core.dub.DubTimeline
-import com.alad.app.core.dub.FileDubber
+import com.alad.app.core.saveToGallery
 import com.alad.app.core.dub.MIX_RATE
 import com.alad.app.core.dub.Resampler
 import com.alad.app.core.dub.encodeAac
@@ -174,7 +174,7 @@ object LiveRecorder {
                 mix(File(take.dir, "source.pcm"), File(take.dir, "dub.pcm"), mixed, 1f)
                 encodeAac(mixed, aac, coroutineContext)
                 muxVideo(app, Uri.fromFile(File(take.dir, "picture.mp4")), aac, result, coroutineContext)
-                FileDubber.saveToGallery(app, result)
+                saveToGallery(app, result)
                 take.dir.deleteRecursively()
                 app.getString(R.string.record_saved)
             } catch (e: Exception) {

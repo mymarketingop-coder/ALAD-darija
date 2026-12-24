@@ -144,4 +144,16 @@
     <string name="packs_keep_button">الاحتفاظ بالحزم بعد إزالة التطبيق</string>
     <string name="packs_delete">حذف الحزم</string>
     <string name="packs_delete_question">حذف حزم العمل بدون إنترنت من الهاتف؟</string>
+    <string name="live_start">ابدأ الدبلجة</string>
+    <string name="live_stop">إيقاف</string>
+    <string name="live_key">مفتاح Google Gemini</string>
+    <string name="live_key_save">احفظ المفتاح</string>
+    <string name="live_key_change">تغيير مفتاح Google</string>
+    <string name="live_key_missing">الصق مفتاح Google Gemini أولًا</string>
+    <string name="live_running">الدبلجة تعمل: شغّل الفيديو</string>
+    <string name="live_connecting">جارٍ الاتصال…</string>
+    <string name="vol_dub">مستوى صوت الدبلجة</string>
+    <string name="vol_original">مستوى الصوت الأصلي</string>
+    <string name="video_saved">تم الحفظ في Movies/ALAD</string>
+    <string name="video_apply_volume">أعد الحفظ بهذه المستويات</string>
 </resources>
