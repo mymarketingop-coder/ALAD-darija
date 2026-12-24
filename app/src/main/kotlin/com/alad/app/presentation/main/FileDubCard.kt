@@ -23,6 +23,7 @@ import com.alad.app.R
 import com.alad.app.core.LocaleHelper
 import com.alad.app.core.dub.FileDubOptions
 import com.alad.app.core.dub.FileDubber
+import com.alad.app.core.offline.OfflinePacks
 import com.alad.app.ui.theme.*
 
 @Composable
@@ -79,8 +80,19 @@ fun FileDubCard(enabled: Boolean) {
     var style by remember { mutableStateOf(saved.getString("file_style", "eg") ?: "eg") }
     var voice by remember { mutableStateOf(saved.getString("file_voice", "Kore") ?: "Kore") }
 
+    var offline by remember { mutableStateOf(saved.getBoolean("file_offline", false)) }
+    var source by remember { mutableStateOf(saved.getString("offline_source", "") ?: "") }
+    var target by remember { mutableStateOf(saved.getString("offline_target", "ar") ?: "ar") }
+    var offlineVoice by remember { mutableStateOf(saved.getInt("offline_voice", 0)) }
+    val packs by OfflinePacks.state.collectAsState()
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) FileDubber.start(context, uri, FileDubOptions(style, voice, keepOriginal))
+        if (uri != null) {
+            FileDubber.start(
+                context, uri,
+                FileDubOptions(style, voice, keepOriginal, offline, source, target, offlineVoice)
+            )
+        }
     }
 
     // The screen stays on while a file is being dubbed
@@ -96,29 +108,49 @@ fun FileDubCard(enabled: Boolean) {
         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(stringResource(R.string.file_title), color = Color.White, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.file_hint), color = TextSecondary, fontSize = 12.sp)
-            Text(stringResource(R.string.file_style), color = Color.White, fontSize = 13.sp)
-            ChoiceRow(
-                listOf("eg" to R.string.style_eg, "dz" to R.string.style_dz, "fusha" to R.string.style_fusha),
-                style,
+            Chips(
+                listOf("on" to stringResource(R.string.mode_online), "off" to stringResource(R.string.mode_offline)),
+                if (offline) "off" else "on",
                 !state.running
             ) {
-                style = it
-                saved.edit().putString("file_style", it).apply()
+                offline = it == "off"
+                saved.edit().putBoolean("file_offline", offline).apply()
             }
-            Text(stringResource(R.string.file_voice), color = Color.White, fontSize = 13.sp)
-            ChoiceRow(
-                listOf(
-                    "Kore" to R.string.file_voice_kore,
-                    "Aoede" to R.string.file_voice_aoede,
-                    "Puck" to R.string.file_voice_puck,
-                    "Charon" to R.string.file_voice_charon,
-                    "Fenrir" to R.string.file_voice_fenrir
-                ),
-                voice,
-                !state.running
-            ) {
-                voice = it
-                saved.edit().putString("file_voice", it).apply()
+            if (offline) {
+                OfflineOptions(
+                    enabled = !state.running,
+                    source = source,
+                    onSource = { source = it; saved.edit().putString("offline_source", it).apply() },
+                    target = target,
+                    onTarget = { target = it; saved.edit().putString("offline_target", it).apply() },
+                    voice = offlineVoice,
+                    onVoice = { offlineVoice = it; saved.edit().putInt("offline_voice", it).apply() }
+                )
+            } else {
+                Text(stringResource(R.string.file_style), color = Color.White, fontSize = 13.sp)
+                ChoiceRow(
+                    listOf("eg" to R.string.style_eg, "dz" to R.string.style_dz, "fusha" to R.string.style_fusha),
+                    style,
+                    !state.running
+                ) {
+                    style = it
+                    saved.edit().putString("file_style", it).apply()
+                }
+                Text(stringResource(R.string.file_voice), color = Color.White, fontSize = 13.sp)
+                ChoiceRow(
+                    listOf(
+                        "Kore" to R.string.file_voice_kore,
+                        "Aoede" to R.string.file_voice_aoede,
+                        "Puck" to R.string.file_voice_puck,
+                        "Charon" to R.string.file_voice_charon,
+                        "Fenrir" to R.string.file_voice_fenrir
+                    ),
+                    voice,
+                    !state.running
+                ) {
+                    voice = it
+                    saved.edit().putString("file_voice", it).apply()
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(
@@ -138,7 +170,7 @@ fun FileDubCard(enabled: Boolean) {
                 onClick = {
                     if (state.running) FileDubber.cancel() else picker.launch(arrayOf("video/*"))
                 },
-                enabled = state.running || enabled,
+                enabled = state.running || (enabled && (!offline || packs.ready)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(stringResource(if (state.running) R.string.file_cancel else R.string.file_choose))

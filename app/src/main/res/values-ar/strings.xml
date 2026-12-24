@@ -112,4 +112,23 @@
     <string name="record_failed">فشل التسجيل: %1$s</string>
     <string name="status_reconnecting">انقطع الاتصال، جارٍ إعادة الاتصال…</string>
     <string name="status_reconnected">عاد الاتصال</string>
+    <string name="mode_online">عبر الإنترنت</string>
+    <string name="mode_offline">بدون إنترنت</string>
+    <string name="offline_hint">بدون مفتاح وبدون حد للرموز. نزّل الحزم مرة واحدة (حوالي 500 ميغابايت، عبر Wi-Fi). العربية الفصحى فقط، وأقل دقة من الوضع المتصل.</string>
+    <string name="offline_download">تنزيل حزم العمل بدون إنترنت</string>
+    <string name="offline_downloading">تنزيل الحزمة %1$d من 3: ‏%2$d ميغابايت</string>
+    <string name="offline_unpacking">فك ضغط الحزمة %1$d من 3… انتظر</string>
+    <string name="offline_step_translation">تنزيل الترجمة…</string>
+    <string name="offline_ready">الحزم جاهزة</string>
+    <string name="offline_failed">فشل التنزيل: %1$s</string>
+    <string name="offline_no_space">المساحة غير كافية: وفّر 900 ميغابايت على الأقل</string>
+    <string name="offline_need_packs">نزّل الحزم أولًا</string>
+    <string name="offline_no_translation">حزمة الترجمة للغة «%1$s» غير موجودة. اتصل بالإنترنت مرة واحدة.</string>
+    <string name="offline_listening">جارٍ الاستماع إلى الفيديو…</string>
+    <string name="offline_source">لغة الفيديو</string>
+    <string name="offline_target">الدبلجة إلى</string>
+    <string name="offline_auto">اكتشاف تلقائي</string>
+    <string name="offline_woman">امرأة</string>
+    <string name="offline_man">رجل</string>
+    <string name="offline_listen">استمع إلى هذا الصوت</string>
 </resources>

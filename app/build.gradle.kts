@@ -11,8 +11,11 @@ android {
         applicationId = "com.alad.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.8.0"
+        versionCode = 13
+        versionName = "1.9.0"
+
+        // 64-bit phones only, which keeps the APK smaller
+        ndk { abiFilters += "arm64-v8a" }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -110,6 +113,11 @@ dependencies {
 
     // Accompanist for Permissions (if needed)
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")
+
+    // Offline dubbing: speech recognition and voices (downloaded by the build), translation, archives
+    implementation(files("libs/sherpa-onnx.aar"))
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("org.apache.commons:commons-compress:1.26.2")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

@@ -20,6 +20,12 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
+    - name: Get the speech library
+      run: |
+        mkdir -p app/libs
+        curl --fail --location --retry 3 -o app/libs/sherpa-onnx.aar \
+          https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+
     - name: Build debug APK
       run: bash ./gradlew assembleDebug
 

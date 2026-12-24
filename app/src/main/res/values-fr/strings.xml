@@ -112,4 +112,23 @@
     <string name="record_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="status_reconnecting">Connexion coupée, reconnexion…</string>
     <string name="status_reconnected">Reconnecté</string>
+    <string name="mode_online">En ligne</string>
+    <string name="mode_offline">Hors ligne</string>
+    <string name="offline_hint">Sans clé et sans limite de tokens. Téléchargez les packs une seule fois (environ 500 Mo, en Wi-Fi). Arabe classique uniquement, et moins précis qu\'en ligne.</string>
+    <string name="offline_download">Télécharger les packs hors ligne</string>
+    <string name="offline_downloading">Téléchargement du pack %1$d sur 3 : %2$d Mo</string>
+    <string name="offline_unpacking">Décompression du pack %1$d sur 3… patientez</string>
+    <string name="offline_step_translation">Téléchargement de la traduction…</string>
+    <string name="offline_ready">Les packs hors ligne sont prêts</string>
+    <string name="offline_failed">Échec du téléchargement : %1$s</string>
+    <string name="offline_no_space">Espace insuffisant : libérez au moins 900 Mo</string>
+    <string name="offline_need_packs">Téléchargez d\'abord les packs hors ligne</string>
+    <string name="offline_no_translation">Pack de traduction manquant pour « %1$s ». Connectez-vous une fois à Internet.</string>
+    <string name="offline_listening">Écoute de la vidéo…</string>
+    <string name="offline_source">Langue de la vidéo</string>
+    <string name="offline_target">Doubler en</string>
+    <string name="offline_auto">Détecter</string>
+    <string name="offline_woman">Femme</string>
+    <string name="offline_man">Homme</string>
+    <string name="offline_listen">Écouter cette voix</string>
 </resources>

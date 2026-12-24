@@ -116,4 +116,23 @@
     <string name="record_failed">Recording failed: %1$s</string>
     <string name="status_reconnecting">Connection lost, reconnecting…</string>
     <string name="status_reconnected">Reconnected</string>
+    <string name="mode_online">Online</string>
+    <string name="mode_offline">Offline</string>
+    <string name="offline_hint">No key and no token limit. Download the packs once (about 500 MB, use Wi-Fi). Standard Arabic only, and less precise than online.</string>
+    <string name="offline_download">Download the offline packs</string>
+    <string name="offline_downloading">Downloading pack %1$d of 3: %2$d MB</string>
+    <string name="offline_unpacking">Unpacking pack %1$d of 3… please wait</string>
+    <string name="offline_step_translation">Downloading translation…</string>
+    <string name="offline_ready">Offline packs are ready</string>
+    <string name="offline_failed">Download failed: %1$s</string>
+    <string name="offline_no_space">Not enough space: free at least 900 MB</string>
+    <string name="offline_need_packs">Download the offline packs first</string>
+    <string name="offline_no_translation">Missing translation pack for “%1$s”. Connect to the Internet once.</string>
+    <string name="offline_listening">Listening to the video…</string>
+    <string name="offline_source">Language of the video</string>
+    <string name="offline_target">Dub into</string>
+    <string name="offline_auto">Detect</string>
+    <string name="offline_woman">Woman</string>
+    <string name="offline_man">Man</string>
+    <string name="offline_listen">Listen to this voice</string>
 </resources>

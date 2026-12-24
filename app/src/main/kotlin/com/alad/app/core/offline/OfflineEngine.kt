@@ -1,0 +1,268 @@
+package com.alad.app.core.offline
+
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import com.alad.app.R
+import com.alad.app.core.dub.Line
+import com.alad.app.core.dub.MIX_RATE
+import com.alad.app.core.dub.Resampler
+import com.alad.app.core.dub.SEND_RATE
+import com.alad.app.core.dub.sampleAt
+import com.alad.app.core.dub.toBytes
+import com.google.android.gms.tasks.Tasks
+import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateLanguage
+import com.google.mlkit.nl.translate.TranslateRemoteModel
+import com.google.mlkit.nl.translate.Translation
+import com.google.mlkit.nl.translate.TranslatorOptions
+import com.k2fsa.sherpa.onnx.GenerationConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.SileroVadModelConfig
+import com.k2fsa.sherpa.onnx.Vad
+import com.k2fsa.sherpa.onnx.VadModelConfig
+import kotlinx.coroutines.ensureActive
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.math.abs
+
+/** A sentence heard in the video, with the language it was spoken in. */
+class Heard(val line: Line, val language: String)
+
+/** Speech recognition, translation and voices, all on the phone. */
+object OfflineEngine {
+
+    private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
+
+    /** Listens to the 16 kHz soundtrack. [language] may be empty to detect it. */
+    fun transcribe(
+        context: Context,
+        sound: File,
+        language: String,
+        job: CoroutineContext,
+        onProgress: (Float) -> Unit
+    ): List<Heard> {
+        val asr = OfflinePacks.asrDir(context)
+        val vad = Vad(
+            config = VadModelConfig(
+                sileroVadModelConfig = SileroVadModelConfig(
+                    model = OfflinePacks.vad(context).path,
+                    threshold = 0.4f,
+                    minSilenceDuration = 0.35f,
+                    maxSpeechDuration = 12f
+                ),
+                sampleRate = SEND_RATE
+            )
+        )
+        val recognizer = OfflineRecognizer(
+            config = OfflineRecognizerConfig(
+                modelConfig = OfflineModelConfig(
+                    whisper = OfflineWhisperModelConfig(
+                        encoder = File(asr, "base-encoder.int8.onnx").path,
+                        decoder = File(asr, "base-decoder.int8.onnx").path,
+                        language = language,
+                        task = "transcribe"
+                    ),
+                    tokens = File(asr, "base-tokens.txt").path,
+                    modelType = "whisper",
+                    numThreads = threads()
+                )
+            )
+        )
+        val heard = mutableListOf<Heard>()
+
+        fun drain() {
+            while (!vad.empty()) {
+                job.ensureActive()
+                val segment = vad.front()
+                vad.pop()
+                val stream = recognizer.createStream()
+                try {
+                    stream.acceptWaveform(segment.samples, SEND_RATE)
+                    recognizer.decode(stream)
+                    val result = recognizer.getResult(stream)
+                    val text = result.text.trim()
+                    if (text.any { it.isLetter() }) {
+                        val start = segment.start.toDouble() / SEND_RATE
+                        val end = start + segment.samples.size.toDouble() / SEND_RATE
+                        val spoken = language.ifEmpty { result.lang.filter { it.isLetter() } }
+                        heard += Heard(Line(start, end, text), spoken)
+                    }
+                } finally {
+                    stream.release()
+                }
+            }
+        }
+
+        try {
+            val total = maxOf(sound.length(), 1L)
+            var done = 0L
+            val bytes = ByteArray(1024)
+            sound.inputStream().buffered().use { input ->
+                while (true) {
+                    job.ensureActive()
+                    var n = 0
+                    while (n < bytes.size) {
+                        val r = input.read(bytes, n, bytes.size - n)
+                        if (r < 0) break
+                        n += r
+                    }
+                    if (n < bytes.size) break
+                    vad.acceptWaveform(FloatArray(512) { sampleAt(bytes, it) / 32768f })
+                    done += n
+                    drain()
+                    if (done % (bytes.size * 64) == 0L) onProgress(done.toFloat() / total)
+                }
+            }
+            vad.flush()
+            drain()
+        } finally {
+            recognizer.release()
+            vad.release()
+        }
+        return heard
+    }
+
+    /** Translates each sentence into [target] ("ar", "fr" or "en"). */
+    fun translate(context: Context, heard: List<Heard>, target: String, job: CoroutineContext): List<Line> {
+        val manager = RemoteModelManager.getInstance()
+        val present = Tasks.await(manager.getDownloadedModels(TranslateRemoteModel::class.java))
+            .map { it.language }.toSet() + TranslateLanguage.ENGLISH
+        val out = arrayOfNulls<Line>(heard.size)
+        for ((code, group) in heard.indices.groupBy { heard[it].language }) {
+            job.ensureActive()
+            if (code == target) {
+                group.forEach { out[it] = heard[it].line }
+                continue
+            }
+            val source = TranslateLanguage.fromLanguageTag(code)
+            // An unknown language in a few sentences is usually noise or music
+            if (source == null) continue
+            val translator = Translation.getClient(
+                TranslatorOptions.Builder().setSourceLanguage(source).setTargetLanguage(target).build()
+            )
+            try {
+                if (source !in present || target !in present) {
+                    try {
+                        Tasks.await(
+                            translator.downloadModelIfNeeded(DownloadConditions.Builder().build()),
+                            3, TimeUnit.MINUTES
+                        )
+                    } catch (e: Exception) {
+                        error(context.getString(R.string.offline_no_translation, code))
+                    }
+                }
+                for (i in group) {
+                    job.ensureActive()
+                    val line = heard[i].line
+                    out[i] = Line(line.start, line.end, Tasks.await(translator.translate(line.text)))
+                }
+            } finally {
+                translator.close()
+            }
+        }
+        return out.filterNotNull()
+    }
+
+    /** The voice engine. Voices 0 to 4 are women, 5 to 9 are men. */
+    class Speaker(context: Context, private val language: String, private val voice: Int) {
+        private val tts: OfflineTts
+
+        init {
+            val dir = OfflinePacks.ttsDir(context)
+            fun path(name: String) = File(dir, name).path
+            tts = OfflineTts(
+                config = OfflineTtsConfig(
+                    model = OfflineTtsModelConfig(
+                        supertonic = OfflineTtsSupertonicModelConfig(
+                            durationPredictor = path("duration_predictor.int8.onnx"),
+                            textEncoder = path("text_encoder.int8.onnx"),
+                            vectorEstimator = path("vector_estimator.int8.onnx"),
+                            vocoder = path("vocoder.int8.onnx"),
+                            ttsJson = path("tts.json"),
+                            unicodeIndexer = path("unicode_indexer.bin"),
+                            voiceStyle = path("voice.bin")
+                        ),
+                        numThreads = threads()
+                    )
+                )
+            )
+        }
+
+        private fun generate(text: String, speed: Float): Pair<FloatArray, Int> {
+            val audio = tts.generateWithConfig(
+                text,
+                GenerationConfig(sid = voice, speed = speed, numSteps = 8, extra = mapOf("lang" to language))
+            )
+            return audio.samples to audio.sampleRate
+        }
+
+        /** 24 kHz mono. Speaks a little faster when the sentence does not fit in [seconds]. */
+        fun speak(text: String, seconds: Double): ByteArray {
+            var (samples, rate) = generate(text, 1.05f)
+            val length = samples.size.toDouble() / rate
+            if (seconds > 0 && length > seconds * 1.15) {
+                val faster = (1.05 * length / seconds).toFloat().coerceAtMost(1.4f)
+                samples = generate(text, faster).first
+            }
+            // The mixer amplifies the dub four times, so the peak is kept at a quarter
+            var peak = 0f
+            for (s in samples) peak = maxOf(peak, abs(s))
+            val gain = if (peak > 0.01f) 0.25f / peak else 0f
+            val pcm = ShortArray(samples.size) { (samples[it] * gain * 32767f).toInt().toShort() }
+            return Resampler(rate, MIX_RATE).process(pcm).toBytes()
+        }
+
+        fun release() = tts.release()
+    }
+
+    /** Plays a short sentence with the chosen voice. */
+    fun preview(context: Context, language: String, voice: Int) {
+        val text = when (language) {
+            "ar" -> "مرحبا، هذا هو صوتي. أتمنى لك مشاهدة ممتعة."
+            "fr" -> "Bonjour, voici ma voix. Je vous souhaite un bon visionnage."
+            else -> "Hello, this is my voice. Enjoy your video."
+        }
+        val speaker = Speaker(context, language, voice)
+        val pcm = try {
+            speaker.speak(text, 0.0)
+        } finally {
+            speaker.release()
+        }
+        // Back to full level for listening
+        for (i in 0 until pcm.size / 2) {
+            val v = (sampleAt(pcm, i) * 3).coerceIn(-32768, 32767)
+            pcm[i * 2] = (v and 0xFF).toByte()
+            pcm[i * 2 + 1] = (v shr 8).toByte()
+        }
+        val track = AudioTrack.Builder()
+            .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+            .setAudioFormat(
+                AudioFormat.Builder()
+                    .setSampleRate(MIX_RATE)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .build()
+            )
+            .setBufferSizeInBytes(pcm.size)
+            .setTransferMode(AudioTrack.MODE_STATIC)
+            .build()
+        try {
+            track.write(pcm, 0, pcm.size)
+            track.play()
+            Thread.sleep(pcm.size / 2 * 1000L / MIX_RATE + 300)
+        } finally {
+            track.release()
+        }
+    }
+}

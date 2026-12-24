@@ -8,6 +8,8 @@ import android.provider.MediaStore
 import android.util.Log
 import com.alad.app.R
 import com.alad.app.core.LocaleHelper
+import com.alad.app.core.offline.OfflineEngine
+import com.alad.app.core.offline.OfflinePacks
 import com.alad.app.data.repository.UserPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,7 +36,11 @@ data class FileDubState(
 data class FileDubOptions(
     val style: String,
     val voice: String,
-    val keepOriginal: Boolean
+    val keepOriginal: Boolean,
+    val offline: Boolean = false,
+    val sourceLanguage: String = "",
+    val targetLanguage: String = "ar",
+    val offlineVoice: Int = 0
 )
 
 /** Dubs a video file and saves the copy in Movies/ALAD. */
@@ -73,8 +79,9 @@ object FileDubber {
 
     private suspend fun run(app: Context, dir: File, video: Uri, options: FileDubOptions): Pair<Uri, String> {
         val prefs = UserPreferencesRepository(app)
-        val apiKey = prefs.apiKeyFlow.first()
-        if (apiKey.isBlank()) error(app.getString(R.string.file_no_key))
+        val apiKey = if (options.offline) "" else prefs.apiKeyFlow.first()
+        if (!options.offline && apiKey.isBlank()) error(app.getString(R.string.file_no_key))
+        if (options.offline && !OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
         checkVideo(app, video, MAX_MINUTES)
 
         val send = File(dir, "send.pcm")
@@ -82,11 +89,16 @@ object FileDubber {
         val dub = File(dir, "dub.pcm")
         decodeAudio(app, video, send, original, coroutineContext)
 
-        val gemini = GeminiDub(apiKey)
-        val language = prefs.targetLangFlow.first().split("-")[0]
-        val lines = translate(app, gemini, send, languageName(language, options.style))
-        if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val note = voice(app, gemini, apiKey, lines, options.copy(style = if (language == "ar") options.style else ""), dub)
+        val note = if (options.offline) {
+            offline(app, send, options, dub)
+            ""
+        } else {
+            val gemini = GeminiDub(apiKey)
+            val language = prefs.targetLangFlow.first().split("-")[0]
+            val lines = translate(app, gemini, send, languageName(language, options.style))
+            if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
+            voice(app, gemini, apiKey, lines, options.copy(style = if (language == "ar") options.style else ""), dub)
+        }
 
         _state.value = FileDubState(true, app.getString(R.string.file_saving), 0.95f)
         val mixed = File(dir, "mixed.pcm")
@@ -100,6 +112,34 @@ object FileDubber {
         val voiceSeconds = dub.length() / 2 / MIX_RATE
         return saveToGallery(app, result) to
             app.getString(R.string.file_report, videoSeconds.toInt(), voiceSeconds.toInt(), note)
+    }
+
+    private suspend fun offline(app: Context, send: File, options: FileDubOptions, dub: File) {
+        val job = coroutineContext
+        _state.value = FileDubState(true, app.getString(R.string.offline_listening), 0.1f)
+        val heard = OfflineEngine.transcribe(app, send, options.sourceLanguage, job) {
+            _state.value = FileDubState(true, app.getString(R.string.offline_listening), 0.1f + 0.35f * it)
+        }
+        if (heard.isEmpty()) error(app.getString(R.string.file_no_speech))
+        _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f)
+        val lines = OfflineEngine.translate(app, heard, options.targetLanguage, job)
+        if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
+        val speaker = OfflineEngine.Speaker(app, options.targetLanguage, options.offlineVoice)
+        val timeline = DubTimeline(dub)
+        try {
+            for ((i, line) in lines.withIndex()) {
+                job.ensureActive()
+                _state.value = FileDubState(
+                    true, app.getString(R.string.file_voicing, i + 1, lines.size), 0.5f + 0.4f * i / lines.size
+                )
+                // The room left before the next sentence starts
+                val next = lines.getOrNull(i + 1)?.start ?: (line.end + 2.0)
+                timeline.add(speaker.speak(line.text, next - line.start), line.start)
+            }
+        } finally {
+            speaker.release()
+            timeline.close()
+        }
     }
 
     private fun languageName(code: String, style: String): String {

@@ -1,0 +1,28 @@
+name: Offline models check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths: [ ".github/offline_check.py", ".github/workflows/offline-check.yml", "app/src/main/kotlin/com/alad/app/core/offline/**" ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Download the same files as the app
+      run: |
+        base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+        curl --fail -LO $base/asr-models/silero_vad.onnx
+        curl --fail -LO $base/asr-models/sherpa-onnx-whisper-base.tar.bz2
+        curl --fail -LO $base/tts-models/sherpa-onnx-supertonic-3-tts-int8-2026-05-11.tar.bz2
+        ls -l *.tar.bz2
+        for f in *.tar.bz2; do tar -xjvf $f; done
+    - name: Speak and listen
+      run: |
+        pip install sherpa-onnx==2.0.4 numpy
+        python .github/offline_check.py
