@@ -1,0 +1,77 @@
+// Plays the original and the dub with separate volumes, and hands out 16 kHz sound.
+var createMixer = function (context, source, onPcm) {
+  const original = context.createGain();
+  source.connect(original).connect(context.destination);
+
+  // Full loudness first, then the chosen level, so the steps stay even
+  const boost = context.createGain();
+  boost.gain.value = 2.5;
+  const limiter = context.createDynamicsCompressor();
+  limiter.threshold.value = -8;
+  limiter.knee.value = 4;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.003;
+  limiter.release.value = 0.2;
+  const dub = context.createGain();
+  boost.connect(limiter).connect(dub).connect(context.destination);
+
+  const processor = context.createScriptProcessor(4096, 2, 1);
+  const silent = context.createGain();
+  silent.gain.value = 0;
+  source.connect(processor);
+  processor.connect(silent).connect(context.destination);
+  const step = context.sampleRate / 16000;
+  processor.onaudioprocess = (event) => {
+    const left = event.inputBuffer.getChannelData(0);
+    const right = event.inputBuffer.numberOfChannels > 1 ? event.inputBuffer.getChannelData(1) : left;
+    const length = Math.floor(left.length / step);
+    const bytes = new Uint8Array(length * 2);
+    const view = new DataView(bytes.buffer);
+    for (let i = 0; i < length; i++) {
+      const from = Math.floor(i * step);
+      const to = Math.max(from + 1, Math.floor((i + 1) * step));
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += left[j] + right[j];
+      const value = Math.max(-1, Math.min(1, sum / (2 * (to - from))));
+      view.setInt16(i * 2, value * 32767, true);
+    }
+    let text = '';
+    for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+    onPcm(btoa(text));
+  };
+
+  let next = 0;
+  return {
+    /** 24 kHz 16-bit sound from Gemini, as base64. */
+    play(data) {
+      const text = atob(data);
+      const samples = new Float32Array(text.length >> 1);
+      for (let i = 0; i < samples.length; i++) {
+        const value = text.charCodeAt(2 * i) | (text.charCodeAt(2 * i + 1) << 8);
+        samples[i] = (value > 32767 ? value - 65536 : value) / 32768;
+      }
+      if (!samples.length) return;
+      const buffer = context.createBuffer(1, samples.length, 24000);
+      buffer.copyToChannel(samples, 0);
+      const player = context.createBufferSource();
+      player.buffer = buffer;
+      player.connect(boost);
+      next = Math.max(next, context.currentTime + 0.05);
+      player.start(next);
+      next += buffer.duration;
+    },
+    /** Both from 0 to 100. Every 5 % of the dub is the same 2 dB step. */
+    volumes(dubPercent, originalPercent) {
+      dub.gain.value = dubPercent <= 0 ? 0 : Math.pow(10, (dubPercent - 100) * 0.4 / 20);
+      original.gain.value = Math.pow(originalPercent / 100, 2);
+    },
+    /** Stops dubbing and gives the original its normal volume back. */
+    stop() {
+      processor.onaudioprocess = null;
+      source.disconnect(processor);
+      processor.disconnect();
+      dub.gain.value = 0;
+      original.gain.value = 1;
+    }
+  };
+};

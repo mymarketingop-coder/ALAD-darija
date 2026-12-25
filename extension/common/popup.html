@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: dark; }
+  body { box-sizing: border-box; width: 320px; margin: 0; padding: 14px; background: #0f1020; color: #eef; font: 14px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 700; font-size: 17px; }
+  header img { width: 28px; height: 28px; }
+  header select { margin-inline-start: auto; width: auto; }
+  input[type=password], select { box-sizing: border-box; width: 100%; padding: 7px; margin: 4px 0; background: #1b1d35; color: #eef; border: 1px solid #33365c; border-radius: 8px; }
+  input[type=range] { width: 100%; accent-color: #6d66ff; }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 10px; background: #4f46e5; color: #fff; font: 600 14px system-ui; cursor: pointer; }
+  button.stop { background: #c62f45; }
+  button.link { background: none; color: #9aa; padding: 6px; font-weight: 400; }
+  .row { display: flex; justify-content: space-between; margin-top: 10px; }
+  .bar { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .track { flex: 1; height: 4px; border-radius: 2px; background: #2a2d50; overflow: hidden; }
+  #fill { height: 100%; width: 0; background: #35d6e6; }
+  small { color: #9aa; }
+  #status { min-height: 18px; margin: 8px 0 0; text-align: center; color: #35d6e6; font-size: 12px; }
+</style>
+<header><img src="icons/128.png" alt="">ALAD Direct
+  <select id="ui"><option value="fr">FR</option><option value="ar">ع</option></select></header>
+
+<div id="keyForm">
+  <input id="keyInput" type="password" autocomplete="off">
+  <label data-t="limit"></label>
+  <select id="limit"><option value="500000">500 000</option><option value="1000000">1 M</option><option value="2000000">2 M</option><option value="5000000">5 M</option></select>
+  <button id="saveKey" data-t="save"></button>
+</div>
+<div id="keyDone">
+  <button class="link" id="changeKey" data-t="change"></button>
+  <div class="bar"><span id="percent"></span><div class="track"><div id="fill"></div></div></div>
+  <small id="left"></small>
+</div>
+
+<label class="row" data-t="lang"></label>
+<select id="lang"><option value="ar">العربية</option><option value="fr">Français</option><option value="en">English</option></select>
+<div class="row"><span data-t="dub"></span><span id="dubValue"></span></div>
+<input id="dub" type="range" min="0" max="100" step="5">
+<div class="row"><span data-t="original"></span><span id="originalValue"></span></div>
+<input id="original" type="range" min="0" max="100" step="5">
+<button id="toggle"></button>
+<p id="status"></p>
+<script src="state.js"></script>
+<script src="popup.js"></script>

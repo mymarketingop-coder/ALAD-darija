@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "ALAD Direct",
+  "version": "1.0.0",
+  "description": "Doublage en direct de la vidéo de l'onglet (arabe, français, anglais) avec votre clé Gemini.",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabCapture", "offscreen", "storage", "activeTab"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_icon": { "16": "icons/16.png", "48": "icons/48.png" } },
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}
