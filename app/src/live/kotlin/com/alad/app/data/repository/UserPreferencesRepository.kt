@@ -22,6 +22,7 @@ class UserPreferencesRepository(private val context: Context) {
         val IS_DUBBING_MUTED = booleanPreferencesKey("is_dubbing_muted")
         val ORIGINAL_VOLUME = floatPreferencesKey("original_volume")
         val IS_ORIGINAL_MUTED = booleanPreferencesKey("is_original_muted")
+        val BLUETOOTH_FULL = booleanPreferencesKey("bluetooth_full")
         val VOICE_PERSONA = stringPreferencesKey("voice_persona")
         val DUBBING_MODE = stringPreferencesKey("dubbing_mode")
         val SHOW_DUAL_SUBTITLES = booleanPreferencesKey("show_dual_subtitles")
@@ -48,6 +49,7 @@ class UserPreferencesRepository(private val context: Context) {
     val isDubbingMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_DUBBING_MUTED] ?: false }.distinctUntilChanged()
     val originalVolumeFlow: Flow<Float> = context.dataStore.data.map { it[ORIGINAL_VOLUME] ?: 0.30f }.distinctUntilChanged()
     val isOriginalMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_ORIGINAL_MUTED] ?: false }.distinctUntilChanged()
+    val bluetoothFullFlow: Flow<Boolean> = context.dataStore.data.map { it[BLUETOOTH_FULL] ?: true }.distinctUntilChanged()
     val voicePersonaFlow: Flow<String> = context.dataStore.data.map { it[VOICE_PERSONA] ?: "Puck" }.distinctUntilChanged()
     val dubbingModeFlow: Flow<String> = context.dataStore.data.map { it[DUBBING_MODE] ?: MODE_HYBRID }.distinctUntilChanged()
     val showDualSubtitlesFlow: Flow<Boolean> = context.dataStore.data.map { it[SHOW_DUAL_SUBTITLES] ?: true }.distinctUntilChanged()
@@ -61,6 +63,7 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun updateDubbingMuted(muted: Boolean) { context.dataStore.edit { it[IS_DUBBING_MUTED] = muted } }
     suspend fun updateOriginalVolume(volume: Float) { context.dataStore.edit { it[ORIGINAL_VOLUME] = volume } }
     suspend fun updateOriginalMuted(muted: Boolean) { context.dataStore.edit { it[IS_ORIGINAL_MUTED] = muted } }
+    suspend fun updateBluetoothFull(on: Boolean) { context.dataStore.edit { it[BLUETOOTH_FULL] = on } }
     suspend fun updateVoicePersona(voice: String) { context.dataStore.edit { it[VOICE_PERSONA] = voice } }
     suspend fun updateDubbingMode(mode: String) { context.dataStore.edit { it[DUBBING_MODE] = mode } }
     suspend fun updateShowDualSubtitles(show: Boolean) { context.dataStore.edit { it[SHOW_DUAL_SUBTITLES] = show } }

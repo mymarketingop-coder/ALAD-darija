@@ -159,6 +159,6 @@
     <string name="tokens_limit">Limite par jour utilisée par la barre</string>
     <string name="tokens_left">Aujourd\'hui : %1$,d utilisés · reste environ %2$,d (estimation)</string>
     <string name="tokens_exhausted">Google indique que le quota est épuisé</string>
-    <string name="bluetooth_tip">Bluetooth : pour un doublage fort avec un original bas, activez « Désactiver le volume absolu » dans les options développeur, puis reconnectez les écouteurs.</string>
-    <string name="bluetooth_tip_open">Ouvrir les options développeur</string>
+    <string name="bluetooth_full">Doublage à fond (Bluetooth)</string>
+    <string name="bluetooth_tip">Android baisse lui-même l\'original quand son curseur est sous 100 % (niveau fixe, pas de coupure totale). Pour un réglage précis : Samsung Sound Assistant, volume par application.</string>
 </resources>

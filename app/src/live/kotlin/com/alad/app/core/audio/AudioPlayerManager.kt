@@ -84,8 +84,8 @@ class AudioPlayerManager(private val context: Context) {
     }
     private var enhancer: LoudnessEnhancer? = null
     private val deviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = routeDub()
-        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = routeDub()
+        override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) = devicesChanged()
+        override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = devicesChanged()
     }
     private val trackLock = Any()
     /** Bytes of dub received and not yet played: how far the voice is behind. */
@@ -121,27 +121,7 @@ class AudioPlayerManager(private val context: Context) {
             Log.w(TAG, "Could not query STREAM_MUSIC volume", e)
         }
 
-        val audioAttributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-            .build()
-            
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(audioAttributes)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener { }
-                .build()
-                
-            audioManager?.requestAudioFocus(focusRequest!!)
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(
-                { },
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            )
-        }
+        holdFocus()
 
         ContextCompat.registerReceiver(
             context,
@@ -158,6 +138,10 @@ class AudioPlayerManager(private val context: Context) {
                     waiting.addAndGet(-chunk.size)
                     continue
                 }
+
+                if (!holdingFocus && lowerOriginal && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
+                    fullBluetooth()
+                ) holdFocus()
 
                 try {
                     synchronized(trackLock) {
@@ -190,6 +174,55 @@ class AudioPlayerManager(private val context: Context) {
         } catch (e: Exception) {
             Log.w(TAG, "Could not change the dub speed", e)
         }
+    }
+
+    @Volatile private var bluetoothFull = true
+    @Volatile private var lowerOriginal = true
+    @Volatile private var holdingFocus = false
+    private var focusAskedAt = 0L
+
+    /** While this is held, Android itself lowers the sound of the video app. */
+    @Synchronized
+    private fun holdFocus() {
+        if (holdingFocus) return
+        focusAskedAt = SystemClock.elapsedRealtime()
+        val request = focusRequest ?: AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener { change -> if (change < 0) holdingFocus = false }
+            .build()
+            .also { focusRequest = it }
+        holdingFocus = audioManager?.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
+    @Synchronized
+    private fun dropFocus() {
+        focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
+        holdingFocus = false
+    }
+
+    private fun bluetoothConnected(): Boolean =
+        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            ?.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 } == true
+
+    /**
+     * Bluetooth earphones follow the media volume, dub included. In this mode the media
+     * volume stays full and only Android's lowering acts on the original.
+     */
+    private fun fullBluetooth() = bluetoothFull && bluetoothConnected()
+
+    fun setBluetoothFull(on: Boolean) {
+        bluetoothFull = on
+        if (originalKnown) applyOriginal()
+    }
+
+    private fun devicesChanged() {
+        routeDub()
+        if (originalKnown) applyOriginal()
     }
 
     private fun buildTrack(usage: Int): AudioTrack {
@@ -365,14 +398,19 @@ class AudioPlayerManager(private val context: Context) {
 
     private fun applyOriginal() {
         try {
-            var targetVolume = if (originalMuted) {
+            val full = fullBluetooth()
+            lowerOriginal = !full || originalMuted || originalRatio < 0.999f
+            if (lowerOriginal) holdFocus() else dropFocus()
+            var targetVolume = if (full) {
+                maxMusicVolume
+            } else if (originalMuted) {
                 0
             } else {
                 // The slider covers the whole range, whatever the volume was at the start
                 ceil(maxMusicVolume * originalRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
             // Keeps "+" detectable while the dub is not yet full
-            if (targetVolume == maxMusicVolume && currentVolume < 0.999f) targetVolume--
+            if (!full && targetVolume == maxMusicVolume && currentVolume < 0.999f) targetVolume--
             originalTarget = targetVolume
             sliderChangedAt = SystemClock.elapsedRealtime()
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
@@ -403,12 +441,7 @@ class AudioPlayerManager(private val context: Context) {
         playbackJob = null
         playerScope.cancel()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus { }
-        }
+        dropFocus()
 
         try {
             synchronized(trackLock) {

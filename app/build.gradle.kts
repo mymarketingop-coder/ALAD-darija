@@ -11,8 +11,8 @@ android {
         applicationId = "com.alad.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 19
-        versionName = "3.3.0"
+        versionCode = 20
+        versionName = "3.4.0"
 
         // 64-bit phones only, which keeps the APK smaller
         ndk { abiFilters += "arm64-v8a" }

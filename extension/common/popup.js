@@ -1,7 +1,7 @@
 const TEXT = {
   fr: {
     limit: 'Limite de tokens par jour', save: 'Enregistrer la clé', change: 'Changer la clé', key: 'Clé Gemini (Google AI Studio)',
-    lang: 'Langue du doublage', dub: 'Volume du doublage', original: 'Volume original', start: 'Démarrer', stop: 'Arrêter',
+    lang: 'Langue du doublage', getKey: 'Obtenir une clé API Gemini ↗', dub: 'Volume du doublage', original: 'Volume original', start: 'Démarrer', stop: 'Arrêter',
     left: (u, l) => `${u} utilisés · environ ${l} restants (estimation)`, exhausted: 'Quota du jour épuisé',
     connecting: 'Connexion…', ready: 'Doublage en cours', reconnecting: 'Reconnexion…', stopped: '',
     novideo: 'Aucune vidéo en lecture trouvée. Lancez la vidéo puis réessayez.',
@@ -10,7 +10,7 @@ const TEXT = {
   },
   ar: {
     limit: 'حدّ التوكن في اليوم', save: 'حفظ المفتاح', change: 'تغيير المفتاح', key: 'مفتاح Gemini (من Google AI Studio)',
-    lang: 'لغة الدبلجة', dub: 'صوت الدبلجة', original: 'الصوت الأصلي', start: 'ابدأ', stop: 'أوقف',
+    lang: 'لغة الدبلجة', getKey: 'احصل على مفتاح Gemini ↗', dub: 'صوت الدبلجة', original: 'الصوت الأصلي', start: 'ابدأ', stop: 'أوقف',
     left: (u, l) => `المستعمل ${u} · الباقي تقريبًا ${l} (تقدير)`, exhausted: 'انتهت حصة اليوم',
     connecting: 'جارٍ الاتصال…', ready: 'الدبلجة تعمل', reconnecting: 'إعادة الاتصال…', stopped: '',
     novideo: 'لا يوجد فيديو قيد التشغيل. شغّل الفيديو ثم أعد المحاولة.',

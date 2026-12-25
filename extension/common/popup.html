@@ -16,6 +16,7 @@
   .track { flex: 1; height: 4px; border-radius: 2px; background: #2a2d50; overflow: hidden; }
   #fill { height: 100%; width: 0; background: #35d6e6; }
   small { color: #9aa; }
+  a.key { display: block; margin-top: 8px; padding: 7px; border: 1px solid #33365c; border-radius: 10px; color: #35d6e6; text-align: center; text-decoration: none; }
   #status { min-height: 18px; margin: 8px 0 0; text-align: center; color: #35d6e6; font-size: 12px; }
 </style>
 <header><img src="icons/128.png" alt="">ALAD Direct
@@ -27,6 +28,7 @@
   <select id="limit"><option value="500000">500 000</option><option value="1000000">1 M</option><option value="2000000">2 M</option><option value="5000000">5 M</option></select>
   <button id="saveKey" data-t="save"></button>
 </div>
+<a class="key" href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener" data-t="getKey"></a>
 <div id="keyDone">
   <button class="link" id="changeKey" data-t="change"></button>
   <div class="bar"><span id="percent"></span><div class="track"><div id="fill"></div></div></div>

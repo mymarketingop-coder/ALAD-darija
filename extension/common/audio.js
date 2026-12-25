@@ -5,7 +5,7 @@ var createMixer = function (context, source, onPcm) {
 
   // Full loudness first, then the chosen level, so the steps stay even
   const boost = context.createGain();
-  boost.gain.value = 2.5;
+  boost.gain.value = 4;
   const limiter = context.createDynamicsCompressor();
   limiter.threshold.value = -8;
   limiter.knee.value = 4;
@@ -41,24 +41,45 @@ var createMixer = function (context, source, onPcm) {
   };
 
   let next = 0;
+  let quiet = 0;
+
+  /** When the voice is behind the picture, long pauses are cut out of it. */
+  function trimPauses(samples) {
+    const kept = new Float32Array(samples.length);
+    let length = 0;
+    for (let at = 0; at < samples.length; at += 480) {
+      const frame = samples.subarray(at, at + 480);
+      let sum = 0;
+      for (const value of frame) sum += value * value;
+      quiet = Math.sqrt(sum / frame.length) < 0.01 ? quiet + 1 : 0;
+      // 80 ms of each pause stay
+      if (quiet > 4) continue;
+      kept.set(frame, length);
+      length += frame.length;
+    }
+    return kept.subarray(0, length);
+  }
   return {
     /** 24 kHz 16-bit sound from Gemini, as base64. */
     play(data) {
       const text = atob(data);
-      const samples = new Float32Array(text.length >> 1);
+      let samples = new Float32Array(text.length >> 1);
       for (let i = 0; i < samples.length; i++) {
         const value = text.charCodeAt(2 * i) | (text.charCodeAt(2 * i + 1) << 8);
         samples[i] = (value > 32767 ? value - 65536 : value) / 32768;
       }
+      const behind = next - context.currentTime;
+      if (behind > 0.8) samples = trimPauses(samples);
       if (!samples.length) return;
       const buffer = context.createBuffer(1, samples.length, 24000);
       buffer.copyToChannel(samples, 0);
       const player = context.createBufferSource();
       player.buffer = buffer;
       player.connect(boost);
+      player.playbackRate.value = behind > 2 ? 1.06 : 1;
       next = Math.max(next, context.currentTime + 0.05);
       player.start(next);
-      next += buffer.duration;
+      next += buffer.duration / player.playbackRate.value;
     },
     /** Both from 0 to 100. Every 5 % of the dub is the same 2 dB step. */
     volumes(dubPercent, originalPercent) {
