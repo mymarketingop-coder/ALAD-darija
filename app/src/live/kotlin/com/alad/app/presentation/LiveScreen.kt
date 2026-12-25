@@ -8,6 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import com.alad.app.core.LiveControls
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -118,6 +122,8 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
             }
         }
 
+        FloatingAndSync()
+
         RecordCard(enabled = !running)
 
         Button(
@@ -189,4 +195,51 @@ private fun bluetoothConnected(): Boolean {
         onDispose { manager.unregisterAudioDeviceCallback(callback) }
     }
     return connected
+}
+
+/** The floating pause / play button, and the delay of the original voice. */
+@Composable
+private fun FloatingAndSync() {
+    val context = LocalContext.current
+    remember { LiveControls.load(context) }
+    val size by LiveControls.size.collectAsState()
+    val sync by LiveControls.sync.collectAsState()
+    var allowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    // The permission is given in the phone settings: look again while the screen is open
+    LaunchedEffect(Unit) {
+        while (true) {
+            allowed = Settings.canDrawOverlays(context)
+            kotlinx.coroutines.delay(1000)
+        }
+    }
+    Section {
+        if (allowed) {
+            Text(stringResource(R.string.bubble_size, size), color = Color.White)
+            Slider(
+                value = size.toFloat(),
+                onValueChange = { LiveControls.setSize(context, it.toInt()) },
+                valueRange = 32f..96f
+            )
+        } else {
+            OutlinedButton(
+                onClick = {
+                    runCatching {
+                        context.startActivity(
+                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName))
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(stringResource(R.string.bubble_allow), color = NeonCyan) }
+        }
+        Text(stringResource(R.string.sync_title), color = Color.White)
+        if (bluetoothConnected()) {
+            Text(stringResource(R.string.sync_bluetooth), color = TextSecondary, fontSize = 12.sp)
+        } else {
+            Chips(listOf("0" to "0 s", "auto" to "Auto", "2" to "2 s", "3" to "3 s"), sync, true) {
+                LiveControls.setSync(context, it)
+            }
+            Chips(listOf("4" to "4 s", "5" to "5 s", "6" to "6 s"), sync, true) { LiveControls.setSync(context, it) }
+        }
+    }
 }

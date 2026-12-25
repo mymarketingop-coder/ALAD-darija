@@ -160,4 +160,8 @@
     <string name="tokens_left">اليوم: استُهلك %1$,d · المتبقي تقريبًا %2$,d (تقدير)</string>
     <string name="tokens_exhausted">يقول Google إن الحصة انتهت</string>
     <string name="bluetooth_original">البلوتوث: يضبط Android الصوت الأصلي على نحو 20 %</string>
+    <string name="bubble_size">حجم الزر العائم: %1$d</string>
+    <string name="bubble_allow">اسمح بالزر العائم</string>
+    <string name="sync_title">تأخير الصوت الأصلي (مزامنة)</string>
+    <string name="sync_bluetooth">غير متاح مع البلوتوث</string>
 </resources>

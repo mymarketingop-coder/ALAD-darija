@@ -22,6 +22,7 @@ import com.alad.app.core.audio.AudioUtils
 import com.alad.app.core.network.ALADWebSocketManager
 import com.alad.app.core.record.LiveRecorder
 import com.alad.app.core.TokenMeter
+import com.alad.app.core.LiveControls
 import android.widget.Toast
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
@@ -67,6 +68,7 @@ class AudioDubbingForegroundService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var audioCaptureManager: AudioCaptureManager? = null
     private var audioPlayerManager: AudioPlayerManager? = null
+    private var floatingButton: FloatingButton? = null
     private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
     private var pendingTake: LiveRecorder.Take? = null
@@ -180,6 +182,8 @@ class AudioDubbingForegroundService : Service() {
                             DubbingSessionRepository.dubbingVolume.value + step * 0.05f
                         )
                     }
+                    LiveControls.load(applicationContext)
+                    audioPlayerManager?.setSync(LiveControls.sync.value)
                     audioPlayerManager?.start()
                     audioPlayerManager?.setVoicePersona(voicePersona)
                     audioPlayerManager?.setDubbingAudio(volumeRatio, isDubbingMuted)
@@ -234,9 +238,23 @@ class AudioDubbingForegroundService : Service() {
                     targetDialect = targetDialect
                 )
 
+                LiveControls.load(applicationContext)
+                LiveControls.setPaused(false)
+                floatingButton?.remove()
+                floatingButton = FloatingButton(this@AudioDubbingForegroundService)
+
                 // Dynamic observation for audio controls and settings
                 settingsObservationJob?.cancel()
                 settingsObservationJob = serviceScope.launch {
+                    launch {
+                        kotlinx.coroutines.flow.combine(LiveControls.size, LiveControls.paused) { size, paused -> size to paused }
+                            .collect { (size, paused) ->
+                                audioPlayerManager?.setPaused(paused)
+                                floatingButton?.update(size, paused)
+                            }
+                    }
+                    launch { LiveControls.sync.collect { audioPlayerManager?.setSync(it) } }
+
                     // 1. Reactive dubbing volume updates
                     launch {
                         kotlinx.coroutines.flow.combine(
@@ -309,7 +327,9 @@ class AudioDubbingForegroundService : Service() {
                         LiveRecorder.start(applicationContext, projection)
                     }
                     audioCaptureManager?.startCapture(projection, appUid) { pcmData ->
+                        if (LiveControls.paused.value) return@startCapture
                         webSocketManager?.sendAudioData(pcmData)
+                        audioPlayerManager?.onOriginal(pcmData)
                         val gain = if (DubbingSessionRepository.isOriginalMuted.value) 0f
                             else DubbingSessionRepository.originalVolumeRatio.value * 0.6f
                         LiveRecorder.addSource(pcmData, gain)
@@ -329,6 +349,8 @@ class AudioDubbingForegroundService : Service() {
 
     private fun stopDubbing() {
         DubbingSessionRepository.resetSession()
+        floatingButton?.remove()
+        floatingButton = null
 
         audioCaptureManager?.stopCapture()
         audioCaptureManager = null

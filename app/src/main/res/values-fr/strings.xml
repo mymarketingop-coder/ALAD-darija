@@ -160,4 +160,8 @@
     <string name="tokens_left">Aujourd\'hui : %1$,d utilisés · reste environ %2$,d (estimation)</string>
     <string name="tokens_exhausted">Google indique que le quota est épuisé</string>
     <string name="bluetooth_original">Bluetooth : original fixé à environ 20 % par Android</string>
+    <string name="bubble_size">Taille du bouton flottant : %1$d</string>
+    <string name="bubble_allow">Autoriser le bouton flottant</string>
+    <string name="sync_title">Retarder la voix originale (synchro)</string>
+    <string name="sync_bluetooth">Indisponible en Bluetooth</string>
 </resources>

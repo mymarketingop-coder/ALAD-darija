@@ -164,4 +164,8 @@
     <string name="tokens_left">Today: %1$,d used · about %2$,d left (estimate)</string>
     <string name="tokens_exhausted">Google says the quota is used up</string>
     <string name="bluetooth_original">Bluetooth: original set to about 20 % by Android</string>
+    <string name="bubble_size">Floating button size: %1$d</string>
+    <string name="bubble_allow">Allow the floating button</string>
+    <string name="sync_title">Delay the original voice (sync)</string>
+    <string name="sync_bluetooth">Not available with Bluetooth</string>
 </resources>

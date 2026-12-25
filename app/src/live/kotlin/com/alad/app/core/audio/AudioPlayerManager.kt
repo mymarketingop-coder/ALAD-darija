@@ -139,7 +139,7 @@ class AudioPlayerManager(private val context: Context) {
                     continue
                 }
 
-                if (!holdingFocus && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
+                if (!paused && !holdingFocus && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
                     bluetoothConnected()
                 ) holdFocus()
 
@@ -214,6 +214,52 @@ class AudioPlayerManager(private val context: Context) {
         if (originalKnown) applyOriginal()
     }
 
+    private val originalSync = OriginalSync()
+    @Volatile private var sync = "auto"
+    @Volatile private var paused = false
+    @Volatile private var dubUsage = AudioAttributes.USAGE_ALARM
+
+    /** Not with Bluetooth: there the media volume cannot be silenced without silencing the dub. */
+    private fun syncing() = sync != "0" && !bluetoothConnected()
+
+    @Volatile private var syncActive = false
+
+    fun setSync(value: String) {
+        sync = value
+        if (originalKnown && !paused) applyOriginal()
+    }
+
+    /** Called with every captured piece of the original. */
+    fun onOriginal(pcm: ByteArray) {
+        originalSync.listen(pcm)
+        if (!syncActive || paused) return
+        val level = if (originalMuted) 0f else originalRatio.coerceIn(0f, 1f)
+        originalSync.play(pcm, sync.toFloatOrNull(), level * level, dubUsage)
+    }
+
+    /** Paused: no dub, and the video app sounds as it did before. */
+    fun setPaused(value: Boolean) {
+        if (paused == value) return
+        paused = value
+        if (value) {
+            while (true) {
+                val dropped = audioChannel.tryReceive().getOrNull() ?: break
+                waiting.addAndGet(-dropped.size)
+            }
+            synchronized(trackLock) { runCatching { audioTrack?.pause(); audioTrack?.flush() } }
+            syncActive = false
+            originalSync.release()
+            originalTarget = -1
+            dropFocus()
+            if (initialMusicVolume >= 0) {
+                runCatching { audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, initialMusicVolume, 0) }
+            }
+        } else {
+            synchronized(trackLock) { runCatching { audioTrack?.play() } }
+            if (originalKnown) applyOriginal()
+        }
+    }
+
     private fun buildTrack(usage: Int): AudioTrack {
         val minBufferSize = AudioTrack.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         val track = AudioTrack.Builder()
@@ -276,9 +322,8 @@ class AudioPlayerManager(private val context: Context) {
             enhancer?.release()
             audioTrack?.release()
             audioTrack = null
-            val track = buildTrack(
-                if (headphones) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM
-            )
+            dubUsage = if (headphones) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ALARM
+            val track = buildTrack(dubUsage)
             // Extra loudness with a built-in limiter, so the voice does not crackle
             enhancer = try {
                 LoudnessEnhancer(track.audioSessionId).apply {
@@ -356,6 +401,8 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun playAudioData(data: ByteArray) {
+        if (paused) return
+        originalSync.dubArrived()
         waiting.addAndGet(data.size)
         audioChannel.trySend(data)
     }
@@ -382,12 +429,16 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private fun applyOriginal() {
+        if (paused) return
+        // With the delay on, the original is replayed by the app and the video app is silent
+        syncActive = syncing()
+        if (!syncActive) originalSync.release()
         try {
             val full = bluetoothConnected()
             holdFocus()
             var targetVolume = if (full) {
                 maxMusicVolume
-            } else if (originalMuted) {
+            } else if (originalMuted || syncActive) {
                 0
             } else {
                 // The slider covers the whole range, whatever the volume was at the start
@@ -410,6 +461,8 @@ class AudioPlayerManager(private val context: Context) {
             Log.w(TAG, "Volume receiver already removed", e)
         }
         originalTarget = -1
+        syncActive = false
+        originalSync.release()
 
         // Restore original system music volume
         if (initialMusicVolume >= 0) {
