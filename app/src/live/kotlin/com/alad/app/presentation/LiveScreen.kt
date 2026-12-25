@@ -7,6 +7,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import android.content.Intent
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.provider.Settings
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -60,6 +65,7 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    KeyPageButton()
                     Text(stringResource(R.string.tokens_limit), color = TextSecondary, fontSize = 12.sp)
                     Chips(
                         listOf("500000" to "500 000", "1000000" to "1 M", "2000000" to "2 M", "5000000" to "5 M"),
@@ -79,6 +85,7 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                         Text(stringResource(R.string.live_key_change), color = TextSecondary)
                     }
                     TokenBar(tokens)
+                    KeyPageButton()
                 }
             }
         }
@@ -106,6 +113,7 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                     scope.launch { repository.updateOriginalMuted(DubbingSessionRepository.isOriginalMuted.value) }
                 }
             )
+            BluetoothTip(running)
         }
 
         RecordCard(enabled = !running)
@@ -150,4 +158,30 @@ private fun TokenBar(tokens: Tokens) {
         color = TextSecondary,
         fontSize = 11.sp
     )
+}
+
+/** Opens the Google page where the key is created. */
+@Composable
+private fun KeyPageButton() {
+    val uri = LocalUriHandler.current
+    OutlinedButton(
+        onClick = { runCatching { uri.openUri("https://aistudio.google.com/app/apikey") } },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text(stringResource(R.string.get_api_key), color = NeonCyan) }
+}
+
+/** With "absolute volume", Bluetooth earphones lower the dub together with the original. */
+@Composable
+private fun BluetoothTip(running: Boolean) {
+    val context = LocalContext.current
+    val bluetooth = remember(running) {
+        context.getSystemService(AudioManager::class.java)
+            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+    }
+    if (!bluetooth) return
+    Text(stringResource(R.string.bluetooth_tip), color = TextSecondary, fontSize = 11.sp)
+    TextButton(onClick = {
+        runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+    }) { Text(stringResource(R.string.bluetooth_tip_open), color = NeonCyan) }
 }

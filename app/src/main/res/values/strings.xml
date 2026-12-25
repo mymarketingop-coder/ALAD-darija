@@ -163,4 +163,6 @@
     <string name="tokens_limit">Daily limit used by the bar</string>
     <string name="tokens_left">Today: %1$,d used · about %2$,d left (estimate)</string>
     <string name="tokens_exhausted">Google says the quota is used up</string>
+    <string name="bluetooth_tip">Bluetooth: for a loud dub with a quiet original, turn on “Disable absolute volume” in Developer options, then reconnect the earphones.</string>
+    <string name="bluetooth_tip_open">Open developer options</string>
 </resources>

@@ -20,6 +20,8 @@ import android.media.AudioDeviceCallback
 import android.media.AudioTrack
 import android.os.Build
 import android.util.Log
+import android.media.PlaybackParams
+import java.util.concurrent.atomic.AtomicInteger
 import com.alad.app.core.dub.Limiter
 import com.alad.app.core.dub.sampleAt
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +88,9 @@ class AudioPlayerManager(private val context: Context) {
         override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) = routeDub()
     }
     private val trackLock = Any()
+    /** Bytes of dub received and not yet played: how far the voice is behind. */
+    private val waiting = AtomicInteger(0)
+    private var speed = 1f
 
     companion object {
         private const val TAG = "AudioPlayerManager"
@@ -150,15 +155,40 @@ class AudioPlayerManager(private val context: Context) {
         playbackJob = playerScope.launch {
             for (chunk in audioChannel) {
                 if (isDubbingMuted || currentVolume <= 0.01f) {
+                    waiting.addAndGet(-chunk.size)
                     continue
                 }
 
                 try {
-                    synchronized(trackLock) { audioTrack?.write(amplify(chunk), 0, chunk.size) }
+                    synchronized(trackLock) {
+                        catchUp()
+                        audioTrack?.write(amplify(chunk), 0, chunk.size)
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error writing audio chunk", e)
                 }
+                waiting.addAndGet(-chunk.size)
             }
+        }
+    }
+
+    /** When the dub piles up, it is spoken a little faster until it is level with the picture again. */
+    private fun catchUp() {
+        val track = audioTrack ?: return
+        val seconds = waiting.get() / (SAMPLE_RATE * 2f)
+        val wanted = when {
+            seconds > 4f -> 1.35f
+            seconds > 2f -> 1.25f
+            seconds > 0.8f -> 1.15f
+            seconds > 0.3f && speed > 1f -> speed
+            else -> 1f
+        }
+        if (wanted == speed) return
+        try {
+            track.playbackParams = PlaybackParams().allowDefaults().setSpeed(wanted).setPitch(1f)
+            speed = wanted
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not change the dub speed", e)
         }
     }
 
@@ -178,9 +208,14 @@ class AudioPlayerManager(private val context: Context) {
                     .setEncoding(AUDIO_FORMAT)
                     .build()
             )
-            .setBufferSizeInBytes(maxOf(minBufferSize * 2, SAMPLE_RATE))
+            .setBufferSizeInBytes(maxOf(minBufferSize, SAMPLE_RATE / 5 * 2))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Starts after 50 ms of sound instead of waiting for a full buffer
+            track.startThresholdInFrames = SAMPLE_RATE / 20
+        }
+        speed = 1f
         track.play()
         return track
     }
@@ -276,11 +311,13 @@ class AudioPlayerManager(private val context: Context) {
         }
         // The same 2 dB for every 5 % step, on every phone; 0 % is silent
         softwareLevel = if (currentVolume <= 0.001f) 0f else 10f.pow((currentVolume - 1f) * 40f / 20f)
-        // On the loudspeaker the booster squeezes the top of the range, so the first
-        // steps sound the same. It keeps all its force at 100 % and is gone at 75 %.
+        // The booster squeezes the top of the range, so it fades as the level goes down.
+        // Headphones play the call channel more quietly than the loudspeaker: more boost there.
         val boost = if (dubStream == AudioManager.STREAM_ALARM) {
             (600f - (1f - currentVolume) * 2400f).coerceIn(0f, 600f)
-        } else 600f
+        } else {
+            (1800f - (1f - currentVolume) * 3600f).coerceIn(0f, 1800f)
+        }
         try {
             enhancer?.setTargetGain(boost.toInt())
         } catch (e: Exception) {
@@ -301,6 +338,7 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun playAudioData(data: ByteArray) {
+        waiting.addAndGet(data.size)
         audioChannel.trySend(data)
     }
 
