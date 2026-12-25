@@ -276,6 +276,16 @@ class AudioPlayerManager(private val context: Context) {
         }
         // The same 2 dB for every 5 % step, on every phone; 0 % is silent
         softwareLevel = if (currentVolume <= 0.001f) 0f else 10f.pow((currentVolume - 1f) * 40f / 20f)
+        // On the loudspeaker the booster squeezes the top of the range, so the first
+        // steps sound the same. It keeps all its force at 100 % and is gone at 75 %.
+        val boost = if (dubStream == AudioManager.STREAM_ALARM) {
+            (600f - (1f - currentVolume) * 2400f).coerceIn(0f, 600f)
+        } else 600f
+        try {
+            enhancer?.setTargetGain(boost.toInt())
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not change the loudness boost", e)
+        }
     }
 
     private fun amplify(chunk: ByteArray): ByteArray {
