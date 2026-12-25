@@ -16,3 +16,12 @@ Firefox retire ce module à la fermeture. Pour une installation durable, il doit
 
 ## Utilisation
 Lancez la vidéo, cliquez sur l'icône ALAD Direct, enregistrez votre clé Gemini une fois, puis **Démarrer**.
+
+## Téléphone Android (Edge Canary)
+Chrome pour Android n'accepte aucune extension. `ALAD-Direct-mobile` est une version sans capture d'onglet, installée dans **Edge Canary** avec un fichier `.crx` :
+1. Installez **Edge Canary** depuis le Play Store.
+2. Paramètres → À propos de Microsoft Edge → touchez 7 fois le numéro de version.
+3. Paramètres → Options pour les développeurs → **Extension install by crx** → choisissez `ALAD-Direct-mobile.crx`.
+4. Ouvrez le site vidéo dans Edge, lancez la vidéo avec le son, puis menu → Extensions → ALAD Direct → **Démarrer**.
+
+Le `.crx` se fabrique à partir de `dist/mobile` avec `chromium --pack-extension=dist/mobile`.
