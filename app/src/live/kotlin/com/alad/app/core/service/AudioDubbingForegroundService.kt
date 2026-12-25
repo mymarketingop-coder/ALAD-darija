@@ -241,17 +241,23 @@ class AudioDubbingForegroundService : Service() {
                 LiveControls.load(applicationContext)
                 LiveControls.setPaused(false)
                 floatingButton?.remove()
-                floatingButton = FloatingButton(this@AudioDubbingForegroundService)
+                floatingButton = FloatingButton(this@AudioDubbingForegroundService) {
+                    stopDubbing()
+                    finishService()
+                }
 
                 // Dynamic observation for audio controls and settings
                 settingsObservationJob?.cancel()
                 settingsObservationJob = serviceScope.launch {
                     launch {
-                        kotlinx.coroutines.flow.combine(LiveControls.size, LiveControls.paused) { size, paused -> size to paused }
-                            .collect { (size, paused) ->
-                                audioPlayerManager?.setPaused(paused)
-                                floatingButton?.update(size, paused)
-                            }
+                        kotlinx.coroutines.flow.combine(LiveControls.size, LiveControls.paused, LiveControls.shown) { size, paused, shown ->
+                            Triple(size, paused, shown)
+                        }.collect { (size, paused, shown) ->
+                            // Without the button there would be no way to resume
+                            if (!shown && paused) LiveControls.setPaused(false)
+                            audioPlayerManager?.setPaused(paused && shown)
+                            floatingButton?.update(size, paused, shown)
+                        }
                     }
                     launch { LiveControls.sync.collect { audioPlayerManager?.setSync(it) } }
 

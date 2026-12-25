@@ -164,4 +164,5 @@
     <string name="bubble_allow">Autoriser le bouton flottant</string>
     <string name="sync_title">Retarder la voix originale (synchro)</string>
     <string name="sync_bluetooth">Indisponible en Bluetooth</string>
+    <string name="bubble_show">Bouton flottant</string>
 </resources>

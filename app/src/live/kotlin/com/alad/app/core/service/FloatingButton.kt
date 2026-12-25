@@ -13,15 +13,20 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.FrameLayout
 import android.widget.TextView
 import com.alad.app.core.LiveControls
 import kotlin.math.abs
 
-/** A round pause / play button over the other apps. It can be dragged out of the way. */
-class FloatingButton(private val context: Context) {
+/**
+ * A round pause / play button over the other apps, with a small cross that ends the dubbing
+ * and closes it. It can be dragged out of the way.
+ */
+class FloatingButton(private val context: Context, private val onClose: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private val windows = context.getSystemService(WindowManager::class.java)
-    private var view: TextView? = null
+    private var view: FrameLayout? = null
+    private var removed = false
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -34,23 +39,33 @@ class FloatingButton(private val context: Context) {
         y = 500
     }
 
-    /** Shows the button, or redraws it after a change of size or state. */
-    fun update(size: Int, paused: Boolean) {
+    /** Shows the button, redraws it, or hides it when the user does not want it. */
+    fun update(size: Int, paused: Boolean, shown: Boolean) {
         main.post {
-            if (!Settings.canDrawOverlays(context)) return@post
-            val px = (size * context.resources.displayMetrics.density).toInt()
-            val button = view ?: create()
+            if (removed) return@post
+            if (!shown || !Settings.canDrawOverlays(context)) {
+                detach()
+                return@post
+            }
+            val density = context.resources.displayMetrics.density
+            val px = (size * density).toInt()
+            val cross = (CROSS_DP * density).toInt()
+            val container = view ?: create()
+            val button = container.getChildAt(0) as TextView
             button.text = if (paused) "▶" else "❚❚"
             button.textSize = size * 0.34f
             (button.background as GradientDrawable).setColor(Color.parseColor(if (paused) "#DD4F46E5" else "#DDC62F45"))
-            params.width = px
-            params.height = px
+            // The cross sits beside the top corner, so a tap on one does not hit the other
+            button.layoutParams = FrameLayout.LayoutParams(px, px, Gravity.BOTTOM or Gravity.START)
+            container.getChildAt(1).layoutParams = FrameLayout.LayoutParams(cross, cross, Gravity.TOP or Gravity.END)
+            params.width = px + cross * 3 / 4
+            params.height = px + cross / 2
             try {
                 if (view == null) {
-                    windows.addView(button, params)
-                    view = button
+                    windows.addView(container, params)
+                    view = container
                 } else {
-                    windows.updateViewLayout(button, params)
+                    windows.updateViewLayout(container, params)
                 }
             } catch (e: Exception) {
                 Log.w("FloatingButton", "Could not show the button", e)
@@ -58,15 +73,22 @@ class FloatingButton(private val context: Context) {
         }
     }
 
+    /** For good: a late redraw must not bring it back. */
     fun remove() {
         main.post {
-            view?.let { runCatching { windows.removeView(it) } }
-            view = null
+            removed = true
+            detach()
         }
     }
 
+    private fun detach() {
+        view?.let { runCatching { windows.removeView(it) } }
+        view = null
+    }
+
     @SuppressLint("ClickableViewAccessibility")
-    private fun create(): TextView {
+    private fun create(): FrameLayout {
+        val container = FrameLayout(context)
         val button = TextView(context)
         button.gravity = Gravity.CENTER
         button.setTextColor(Color.WHITE)
@@ -78,7 +100,7 @@ class FloatingButton(private val context: Context) {
         var fromX = 0
         var fromY = 0
         var moved = false
-        button.setOnTouchListener { touched, event ->
+        button.setOnTouchListener { _, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     startX = event.rawX
@@ -94,13 +116,30 @@ class FloatingButton(private val context: Context) {
                     if (moved) {
                         params.x = fromX + dx.toInt()
                         params.y = fromY + dy.toInt()
-                        runCatching { windows.updateViewLayout(touched, params) }
+                        runCatching { windows.updateViewLayout(container, params) }
                     }
                 }
                 MotionEvent.ACTION_UP -> if (!moved) LiveControls.setPaused(!LiveControls.paused.value)
             }
             true
         }
-        return button
+        val close = TextView(context)
+        close.text = "✕"
+        close.textSize = 13f
+        close.gravity = Gravity.CENTER
+        close.setTextColor(Color.WHITE)
+        close.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#EE222235"))
+        }
+        close.contentDescription = "✕"
+        close.setOnClickListener { onClose() }
+        container.addView(button)
+        container.addView(close)
+        return container
+    }
+
+    private companion object {
+        const val CROSS_DP = 26
     }
 }

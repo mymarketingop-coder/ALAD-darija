@@ -9,7 +9,10 @@ object LiveControls {
     private val pausedState = MutableStateFlow(false)
     private val sizeState = MutableStateFlow(56)
     private val syncState = MutableStateFlow("auto")
+    private val shownState = MutableStateFlow(true)
     val paused = pausedState.asStateFlow()
+    /** Whether the user wants the floating button at all. */
+    val shown = shownState.asStateFlow()
     val size = sizeState.asStateFlow()
     /** "auto", "0" (off) or a number of seconds. */
     val sync = syncState.asStateFlow()
@@ -19,10 +22,16 @@ object LiveControls {
     fun load(context: Context) {
         sizeState.value = prefs(context).getInt("size", 56)
         syncState.value = prefs(context).getString("sync", "auto") ?: "auto"
+        shownState.value = prefs(context).getBoolean("shown", true)
     }
 
     fun setPaused(paused: Boolean) {
         pausedState.value = paused
+    }
+
+    fun setShown(context: Context, shown: Boolean) {
+        shownState.value = shown
+        prefs(context).edit().putBoolean("shown", shown).apply()
     }
 
     fun setSize(context: Context, size: Int) {

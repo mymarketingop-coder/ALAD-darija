@@ -168,4 +168,5 @@
     <string name="bubble_allow">Allow the floating button</string>
     <string name="sync_title">Delay the original voice (sync)</string>
     <string name="sync_bluetooth">Not available with Bluetooth</string>
+    <string name="bubble_show">Floating button</string>
 </resources>

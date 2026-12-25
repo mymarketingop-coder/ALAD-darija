@@ -212,8 +212,15 @@ private fun FloatingAndSync() {
             kotlinx.coroutines.delay(1000)
         }
     }
+    val shown by LiveControls.shown.collectAsState()
     Section {
-        if (allowed) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.bubble_show), color = Color.White, modifier = Modifier.weight(1f))
+            Switch(checked = shown, onCheckedChange = { LiveControls.setShown(context, it) })
+        }
+        if (!shown) {
+            // Nothing to set up while the button is off
+        } else if (allowed) {
             Text(stringResource(R.string.bubble_size, size), color = Color.White)
             Slider(
                 value = size.toFloat(),
