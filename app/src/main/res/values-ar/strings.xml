@@ -159,6 +159,5 @@
     <string name="tokens_limit">الحد اليومي المعتمد في الشريط</string>
     <string name="tokens_left">اليوم: استُهلك %1$,d · المتبقي تقريبًا %2$,d (تقدير)</string>
     <string name="tokens_exhausted">يقول Google إن الحصة انتهت</string>
-    <string name="bluetooth_full">دبلجة بأقصى قوة (بلوتوث)</string>
-    <string name="bluetooth_tip">يخفض Android الصوت الأصلي تلقائيًا عندما يكون مؤشّره أقل من 100 % (مستوى ثابت ولا يمكن كتمه). للتحكم الدقيق استعمل تطبيق Samsung Sound Assistant: صوت كل تطبيق على حدة.</string>
+    <string name="bluetooth_original">البلوتوث: يضبط Android الصوت الأصلي على نحو 20 %</string>
 </resources>

@@ -163,6 +163,5 @@
     <string name="tokens_limit">Daily limit used by the bar</string>
     <string name="tokens_left">Today: %1$,d used · about %2$,d left (estimate)</string>
     <string name="tokens_exhausted">Google says the quota is used up</string>
-    <string name="bluetooth_full">Loud dub (Bluetooth)</string>
-    <string name="bluetooth_tip">Android lowers the original by itself when its slider is under 100 % (fixed level, it cannot be muted). For a precise level, use Samsung Sound Assistant, volume per app.</string>
+    <string name="bluetooth_original">Bluetooth: original set to about 20 % by Android</string>
 </resources>

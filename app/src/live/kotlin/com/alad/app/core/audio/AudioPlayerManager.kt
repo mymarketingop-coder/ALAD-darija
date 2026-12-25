@@ -139,8 +139,8 @@ class AudioPlayerManager(private val context: Context) {
                     continue
                 }
 
-                if (!holdingFocus && lowerOriginal && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
-                    fullBluetooth()
+                if (!holdingFocus && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
+                    bluetoothConnected()
                 ) holdFocus()
 
                 try {
@@ -176,8 +176,6 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
-    @Volatile private var bluetoothFull = true
-    @Volatile private var lowerOriginal = true
     @Volatile private var holdingFocus = false
     private var focusAskedAt = 0L
 
@@ -209,17 +207,8 @@ class AudioPlayerManager(private val context: Context) {
         audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             ?.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 } == true
 
-    /**
-     * Bluetooth earphones follow the media volume, dub included. In this mode the media
-     * volume stays full and only Android's lowering acts on the original.
-     */
-    private fun fullBluetooth() = bluetoothFull && bluetoothConnected()
-
-    fun setBluetoothFull(on: Boolean) {
-        bluetoothFull = on
-        if (originalKnown) applyOriginal()
-    }
-
+    // Bluetooth earphones follow the media volume, dub included. So with them the media volume
+    // stays full for the dub, and Android's lowering keeps the original near 20 %.
     private fun devicesChanged() {
         routeDub()
         if (originalKnown) applyOriginal()
@@ -345,12 +334,8 @@ class AudioPlayerManager(private val context: Context) {
         // The same 2 dB for every 5 % step, on every phone; 0 % is silent
         softwareLevel = if (currentVolume <= 0.001f) 0f else 10f.pow((currentVolume - 1f) * 40f / 20f)
         // The booster squeezes the top of the range, so it fades as the level goes down.
-        // Headphones play the call channel more quietly than the loudspeaker: more boost there.
-        val boost = if (dubStream == AudioManager.STREAM_ALARM) {
-            (600f - (1f - currentVolume) * 2400f).coerceIn(0f, 600f)
-        } else {
-            (1800f - (1f - currentVolume) * 3600f).coerceIn(0f, 1800f)
-        }
+        // Kept moderate everywhere: more than this makes the voice crackle.
+        val boost = (600f - (1f - currentVolume) * 2400f).coerceIn(0f, 600f)
         try {
             enhancer?.setTargetGain(boost.toInt())
         } catch (e: Exception) {
@@ -398,9 +383,8 @@ class AudioPlayerManager(private val context: Context) {
 
     private fun applyOriginal() {
         try {
-            val full = fullBluetooth()
-            lowerOriginal = !full || originalMuted || originalRatio < 0.999f
-            if (lowerOriginal) holdFocus() else dropFocus()
+            val full = bluetoothConnected()
+            holdFocus()
             var targetVolume = if (full) {
                 maxMusicVolume
             } else if (originalMuted) {

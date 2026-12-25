@@ -259,10 +259,6 @@ class AudioDubbingForegroundService : Service() {
                         }
                     }
 
-                    launch {
-                        repository.bluetoothFullFlow.collect { audioPlayerManager?.setBluetoothFull(it) }
-                    }
-
                     // 3. Real-time voice persona timbre shaping without dropping WebSocket
                     launch {
                         repository.voicePersonaFlow.collect { newVoice ->

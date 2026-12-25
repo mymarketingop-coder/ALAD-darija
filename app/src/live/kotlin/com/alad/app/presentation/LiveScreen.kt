@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.compose.ui.res.stringResource
@@ -99,19 +100,22 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                     scope.launch { repository.updateDubbingMuted(DubbingSessionRepository.isDubbingMuted.value) }
                 }
             )
-            VolumeRow(
-                stringResource(R.string.vol_original), original,
-                onChange = { DubbingSessionRepository.setOriginalVolumeRatio(it) },
-                onDone = {
-                    scope.launch { repository.updateOriginalVolume(DubbingSessionRepository.originalVolumeRatio.value) }
-                },
-                muted = originalMuted,
-                mute = {
-                    DubbingSessionRepository.toggleOriginalMute()
-                    scope.launch { repository.updateOriginalMuted(DubbingSessionRepository.isOriginalMuted.value) }
-                }
-            )
-            BluetoothMode(repository, running)
+            if (bluetoothConnected()) {
+                Text(stringResource(R.string.bluetooth_original), color = TextSecondary, fontSize = 13.sp)
+            } else {
+                VolumeRow(
+                    stringResource(R.string.vol_original), original,
+                    onChange = { DubbingSessionRepository.setOriginalVolumeRatio(it) },
+                    onDone = {
+                        scope.launch { repository.updateOriginalVolume(DubbingSessionRepository.originalVolumeRatio.value) }
+                    },
+                    muted = originalMuted,
+                    mute = {
+                        DubbingSessionRepository.toggleOriginalMute()
+                        scope.launch { repository.updateOriginalMuted(DubbingSessionRepository.isOriginalMuted.value) }
+                    }
+                )
+            }
         }
 
         RecordCard(enabled = !running)
@@ -168,21 +172,21 @@ private fun KeyPageButton() {
     ) { Text(stringResource(R.string.get_api_key), color = NeonCyan) }
 }
 
-/** Bluetooth earphones follow the media volume: this keeps it full so the dub is loud. */
+/** True while Bluetooth earphones are connected. */
 @Composable
-private fun BluetoothMode(repository: UserPreferencesRepository, running: Boolean) {
+private fun bluetoothConnected(): Boolean {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val full by repository.bluetoothFullFlow.collectAsState(initial = true)
-    val bluetooth = remember(running) {
-        context.getSystemService(AudioManager::class.java)
-            .getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+    val manager = remember { context.getSystemService(AudioManager::class.java) }
+    fun now() = manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == 26 }
+    var connected by remember { mutableStateOf(now()) }
+    DisposableEffect(manager) {
+        val callback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(added: Array<out AudioDeviceInfo>) { connected = now() }
+            override fun onAudioDevicesRemoved(removed: Array<out AudioDeviceInfo>) { connected = now() }
+        }
+        manager.registerAudioDeviceCallback(callback, null)
+        onDispose { manager.unregisterAudioDeviceCallback(callback) }
     }
-    if (!bluetooth) return
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.bluetooth_full), color = Color.White, modifier = Modifier.weight(1f))
-        Switch(checked = full, onCheckedChange = { scope.launch { repository.updateBluetoothFull(it) } })
-    }
-    if (full) Text(stringResource(R.string.bluetooth_tip), color = TextSecondary, fontSize = 11.sp)
+    return connected
 }
