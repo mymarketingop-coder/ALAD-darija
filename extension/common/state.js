@@ -3,7 +3,7 @@ const api = globalThis.browser || globalThis.chrome;
 
 const DEFAULTS = {
   key: '', lang: 'ar', ui: 'fr', dub: 100, original: 30,
-  status: 'stopped', tabId: null, day: '', used: 0, limit: 1000000, exhausted: false
+  status: 'stopped', tabId: null, auto: true, bubble: 56, sync: 'auto', day: '', used: 0, limit: 1000000, exhausted: false
 };
 const load = () => api.storage.local.get(DEFAULTS);
 const save = (values) => api.storage.local.set(values);

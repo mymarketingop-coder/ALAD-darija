@@ -1,7 +1,7 @@
 const TEXT = {
   fr: {
     limit: 'Limite de tokens par jour', save: 'Enregistrer la clé', change: 'Changer la clé', key: 'Clé Gemini (Google AI Studio)',
-    lang: 'Langue du doublage', getKey: 'Obtenir une clé API Gemini ↗', dub: 'Volume du doublage', original: 'Volume original', start: 'Démarrer', stop: 'Arrêter',
+    lang: 'Langue du doublage', auto: 'Démarrer avec chaque vidéo', bubble: 'Taille du bouton flottant', sync: 'Retarder la voix originale (synchro)', nokey: 'Enregistrez d’abord votre clé.', getKey: 'Obtenir une clé API Gemini ↗', dub: 'Volume du doublage', original: 'Volume original', start: 'Démarrer', stop: 'Arrêter',
     left: (u, l) => `${u} utilisés · environ ${l} restants (estimation)`, exhausted: 'Quota du jour épuisé',
     connecting: 'Connexion…', ready: 'Doublage en cours', reconnecting: 'Reconnexion…', stopped: '',
     novideo: 'Aucune vidéo en lecture trouvée. Lancez la vidéo puis réessayez.',
@@ -10,7 +10,7 @@ const TEXT = {
   },
   ar: {
     limit: 'حدّ التوكن في اليوم', save: 'حفظ المفتاح', change: 'تغيير المفتاح', key: 'مفتاح Gemini (من Google AI Studio)',
-    lang: 'لغة الدبلجة', getKey: 'احصل على مفتاح Gemini ↗', dub: 'صوت الدبلجة', original: 'الصوت الأصلي', start: 'ابدأ', stop: 'أوقف',
+    lang: 'لغة الدبلجة', auto: 'ابدأ مع كل فيديو', bubble: 'حجم الزر العائم', sync: 'تأخير الصوت الأصلي (مزامنة)', nokey: 'احفظ المفتاح أولًا.', getKey: 'احصل على مفتاح Gemini ↗', dub: 'صوت الدبلجة', original: 'الصوت الأصلي', start: 'ابدأ', stop: 'أوقف',
     left: (u, l) => `المستعمل ${u} · الباقي تقريبًا ${l} (تقدير)`, exhausted: 'انتهت حصة اليوم',
     connecting: 'جارٍ الاتصال…', ready: 'الدبلجة تعمل', reconnecting: 'إعادة الاتصال…', stopped: '',
     novideo: 'لا يوجد فيديو قيد التشغيل. شغّل الفيديو ثم أعد المحاولة.',
@@ -30,6 +30,11 @@ async function draw() {
   $('keyForm').hidden = !!s.key && !changing;
   $('keyDone').hidden = !$('keyForm').hidden;
   for (const id of ['ui', 'lang', 'limit', 'dub', 'original']) if (document.activeElement !== $(id)) $(id).value = s[id];
+  $('mobile').hidden = !api.runtime.getManifest().name.includes('Mobile');
+  $('auto').checked = s.auto;
+  if (document.activeElement !== $('bubble')) $('bubble').value = s.bubble;
+  $('bubbleValue').textContent = s.bubble + ' px';
+  $('sync').value = s.sync;
   $('dubValue').textContent = s.dub + ' %';
   $('originalValue').textContent = s.original + ' %';
 
@@ -53,6 +58,9 @@ async function draw() {
 for (const id of ['ui', 'lang']) $(id).onchange = () => save({ [id]: $(id).value });
 $('limit').onchange = () => save({ limit: Number($('limit').value) });
 for (const id of ['dub', 'original']) $(id).oninput = () => save({ [id]: Number($(id).value) });
+$('auto').onchange = () => save({ auto: $('auto').checked });
+$('bubble').oninput = () => save({ bubble: Number($('bubble').value) });
+$('sync').onchange = () => save({ sync: $('sync').value });
 $('changeKey').onclick = () => { changing = true; $('keyInput').value = ''; draw(); };
 $('saveKey').onclick = async () => {
   const key = $('keyInput').value.trim();

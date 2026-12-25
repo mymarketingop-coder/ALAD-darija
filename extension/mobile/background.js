@@ -1,11 +1,9 @@
-// Phone browsers have no tab capture: the sound is taken from the player of the page.
-// This worker holds the connection; the page captures and plays.
+// Holds the connection to Gemini. The page captures and plays the sound.
 importScripts('state.js', 'live.js');
 
-let port = null, live = null, waiting = null;
+let port = null, live = null;
 
-function stop(status = 'stopped') {
-  clearTimeout(waiting);
+function halt(status = 'stopped') {
   live?.close();
   live = null;
   const old = port;
@@ -14,48 +12,30 @@ function stop(status = 'stopped') {
   setStatus(status);
 }
 
-async function start(tabId) {
-  stop('connecting');
-  // Every frame looks for a playing video; the first one that has it answers
-  let problem = 'novideo';
-  const listen = (message, sender) => { if (message.type === 'problem' && sender.tab?.id === tabId) problem = message.problem; };
-  api.runtime.onMessage.addListener(listen);
-  waiting = setTimeout(() => { api.runtime.onMessage.removeListener(listen); if (!port) stop(problem); }, 2500);
-  try {
-    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['audio.js', 'content.js'] });
-  } catch (e) {
-    stop('error:' + e.message);
-  }
-}
-
-api.runtime.onConnect.addListener(async (incoming) => {
-  if (port) { incoming.postMessage({ type: 'stop' }); return incoming.disconnect(); }
+chrome.runtime.onConnect.addListener(async (incoming) => {
+  // One dubbing at a time: the newest video takes over
+  if (port) halt('connecting');
   port = incoming;
-  clearTimeout(waiting);
+  incoming.onMessage.addListener((message) => { if (port === incoming) live?.send(message.data); });
+  incoming.onDisconnect.addListener(() => { if (port === incoming) { port = null; halt(); } });
   const settings = await load();
   if (port !== incoming) return;
-  port.postMessage({ type: 'volumes', dub: settings.dub, original: settings.original });
+  if (!settings.key) return halt('nokey');
   live = new Live({
     key: settings.key,
     lang: settings.lang,
     onAudio: (data) => port?.postMessage({ type: 'audio', data }),
-    onStatus: (status) => (status.startsWith('error:') ? stop(status) : setStatus(status)),
+    onStatus: (status) => (status.startsWith('error:') ? halt(status) : setStatus(status)),
     onTokens: countTokens
   });
-  port.onMessage.addListener((message) => live?.send(message.data));
-  port.onDisconnect.addListener(() => { if (port === incoming) { port = null; stop(); } });
 });
 
-api.runtime.onMessage.addListener((message) => {
-  if (message.type === 'start') start(message.tabId);
-  if (message.type === 'stop') stop();
+chrome.runtime.onMessage.addListener((message) => {
+  if (message.type === 'start') {
+    chrome.tabs.sendMessage(message.tabId, { type: 'start' }).catch(() => setStatus('novideo'));
+  }
+  if (message.type === 'stop') halt();
   if (message.type === 'check' && !port) load().then((s) => {
-    if (['ready', 'reconnecting'].includes(s.status)) setStatus('stopped');
+    if (['connecting', 'ready', 'reconnecting'].includes(s.status)) setStatus('stopped');
   });
-});
-
-api.storage.onChanged.addListener(async (changes) => {
-  if (!('dub' in changes || 'original' in changes) || !port) return;
-  const { dub, original } = await load();
-  port?.postMessage({ type: 'volumes', dub, original });
 });

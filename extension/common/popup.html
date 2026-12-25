@@ -42,6 +42,13 @@
 <input id="dub" type="range" min="0" max="100" step="5">
 <div class="row"><span data-t="original"></span><span id="originalValue"></span></div>
 <input id="original" type="range" min="0" max="100" step="5">
+<div id="mobile" hidden>
+  <label class="row"><span data-t="auto"></span><input id="auto" type="checkbox"></label>
+  <div class="row"><span data-t="bubble"></span><span id="bubbleValue"></span></div>
+  <input id="bubble" type="range" min="32" max="96" step="4">
+  <label class="row" data-t="sync"></label>
+  <select id="sync"><option value="auto">Auto</option><option value="0">0 s</option><option value="2">2 s</option><option value="3">3 s</option><option value="4">4 s</option><option value="5">5 s</option><option value="6">6 s</option></select>
+</div>
 <button id="toggle"></button>
 <p id="status"></p>
 <script src="state.js"></script>
