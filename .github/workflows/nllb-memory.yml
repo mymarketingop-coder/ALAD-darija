@@ -11,4 +11,4 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
-    - run: pip install -q onnxruntime==1.28.0 numpy && python .github/nllb/memory.py
+    - run: pip install -q onnx numpy && python .github/nllb/inspect.py
