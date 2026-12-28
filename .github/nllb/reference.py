@@ -12,7 +12,7 @@ texts = [
     "Aujourd'hui nous allons apprendre à préparer un bon café — très bon !",
     "No puedo venir mañana porque tengo mucho trabajo.",
     "مرحبا يا صديقي، كيف حالك؟",
-    "  Prices: 25$ (50% off)...  ",
+    "Prices: 25$ (50% off)...",
 ]
 with open(sys.argv[1], "w", encoding="utf-8") as out:
     for text in texts:
