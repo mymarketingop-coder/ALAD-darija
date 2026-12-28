@@ -121,8 +121,6 @@ class AudioPlayerManager(private val context: Context) {
             Log.w(TAG, "Could not query STREAM_MUSIC volume", e)
         }
 
-        holdFocus()
-
         ContextCompat.registerReceiver(
             context,
             volumeReceiver,
@@ -140,7 +138,7 @@ class AudioPlayerManager(private val context: Context) {
                 }
 
                 if (!paused && !holdingFocus && SystemClock.elapsedRealtime() - focusAskedAt > 3000 &&
-                    bluetoothConnected()
+                    btLow && bluetoothConnected()
                 ) holdFocus()
 
                 try {
@@ -215,6 +213,12 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private val originalSync = OriginalSync()
+    @Volatile private var btLow = true
+
+    fun setBtLow(low: Boolean) {
+        btLow = low
+        if (originalKnown) applyOriginal()
+    }
     @Volatile private var sync = "auto"
     @Volatile private var paused = false
     @Volatile private var dubUsage = AudioAttributes.USAGE_ALARM
@@ -377,7 +381,10 @@ class AudioPlayerManager(private val context: Context) {
             Log.w(TAG, "Could not set the dub channel", e)
         }
         // The same 2 dB for every 5 % step, on every phone; 0 % is silent
-        softwareLevel = if (currentVolume <= 0.001f) 0f else 10f.pow((currentVolume - 1f) * 40f / 20f)
+        // With Bluetooth the media volume sits one step under full, so 2 dB are given back
+        val back = if (bluetoothConnected()) 2f else 0f
+        softwareLevel = if (currentVolume <= 0.001f) 0f
+            else 10f.pow(minOf(0f, (currentVolume - 1f) * 40f + back) / 20f)
         // The booster squeezes the top of the range, so it fades as the level goes down.
         // Kept moderate everywhere: more than this makes the voice crackle.
         val boost = (600f - (1f - currentVolume) * 2400f).coerceIn(0f, 600f)
@@ -435,7 +442,8 @@ class AudioPlayerManager(private val context: Context) {
         if (!syncActive) originalSync.release()
         try {
             val full = bluetoothConnected()
-            holdFocus()
+            // Only this lowering needs the audio focus; other apps keep playing without it
+            if (full && btLow) holdFocus() else dropFocus()
             var targetVolume = if (full) {
                 maxMusicVolume
             } else if (originalMuted || syncActive) {
@@ -445,10 +453,12 @@ class AudioPlayerManager(private val context: Context) {
                 ceil(maxMusicVolume * originalRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
             // Keeps "+" detectable while the dub is not yet full
-            if (!full && targetVolume == maxMusicVolume && currentVolume < 0.999f) targetVolume--
+            if (targetVolume == maxMusicVolume && currentVolume < 0.999f) targetVolume--
             originalTarget = targetVolume
-            sliderChangedAt = SystemClock.elapsedRealtime()
-            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            if (audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) != targetVolume) {
+                sliderChangedAt = SystemClock.elapsedRealtime()
+                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
         }

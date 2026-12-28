@@ -184,6 +184,7 @@ class AudioDubbingForegroundService : Service() {
                     }
                     LiveControls.load(applicationContext)
                     audioPlayerManager?.setSync(LiveControls.sync.value)
+                    audioPlayerManager?.setBtLow(LiveControls.btLow.value)
                     audioPlayerManager?.start()
                     audioPlayerManager?.setVoicePersona(voicePersona)
                     audioPlayerManager?.setDubbingAudio(volumeRatio, isDubbingMuted)
@@ -241,7 +242,7 @@ class AudioDubbingForegroundService : Service() {
                 LiveControls.load(applicationContext)
                 LiveControls.setPaused(false)
                 floatingButton?.remove()
-                floatingButton = FloatingButton(this@AudioDubbingForegroundService) {
+                floatingButton = FloatingButton(this@AudioDubbingForegroundService, ::record) {
                     stopDubbing()
                     finishService()
                 }
@@ -250,16 +251,20 @@ class AudioDubbingForegroundService : Service() {
                 settingsObservationJob?.cancel()
                 settingsObservationJob = serviceScope.launch {
                     launch {
-                        kotlinx.coroutines.flow.combine(LiveControls.size, LiveControls.paused, LiveControls.shown) { size, paused, shown ->
-                            Triple(size, paused, shown)
-                        }.collect { (size, paused, shown) ->
+                        kotlinx.coroutines.flow.combine(
+                            LiveControls.size, LiveControls.paused, LiveControls.shown, LiveRecorder.state
+                        ) { size, paused, shown, take ->
+                            Pair(Triple(size, paused, shown), take.recording)
+                        }.collect { (look, recording) ->
+                            val (size, paused, shown) = look
                             // Without the button there would be no way to resume
                             if (!shown && paused) LiveControls.setPaused(false)
                             audioPlayerManager?.setPaused(paused && shown)
-                            floatingButton?.update(size, paused, shown)
+                            floatingButton?.update(size, paused, shown, recording)
                         }
                     }
                     launch { LiveControls.sync.collect { audioPlayerManager?.setSync(it) } }
+                    launch { LiveControls.btLow.collect { audioPlayerManager?.setBtLow(it) } }
 
                     // 1. Reactive dubbing volume updates
                     launch {
@@ -362,6 +367,7 @@ class AudioDubbingForegroundService : Service() {
         audioCaptureManager = null
 
         LiveRecorder.stop()?.let { pendingTake = it }
+        LiveRecorder.releaseMirror()
 
         audioPlayerManager?.stop()
         audioPlayerManager = null
@@ -375,6 +381,24 @@ class AudioDubbingForegroundService : Service() {
         val projection = mediaProjection
         mediaProjection = null
         projection?.stop()
+    }
+
+    /** From the floating button: true starts in landscape, false in portrait, null stops. */
+    private fun record(landscape: Boolean?) {
+        val projection = mediaProjection ?: return
+        if (landscape != null) {
+            LiveRecorder.setLandscape(applicationContext, landscape)
+            LiveRecorder.start(applicationContext, projection)
+        } else {
+            LiveRecorder.stop()?.let { take -> LiveRecorder.save(applicationContext, take) { leaveIfDone() } }
+        }
+    }
+
+    private fun leaveIfDone() {
+        if (!DubbingSessionRepository.isDubbingRunning.value) {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
     }
 
     /** Stays in the foreground until the recording, if any, is saved. */

@@ -105,7 +105,15 @@ fun LiveScreen(repository: UserPreferencesRepository, onStart: () -> Unit, onSto
                 }
             )
             if (bluetoothConnected()) {
-                Text(stringResource(R.string.bluetooth_original), color = TextSecondary, fontSize = 13.sp)
+                val context = LocalContext.current
+                remember { LiveControls.load(context) }
+                val low by LiveControls.btLow.collectAsState()
+                Text(stringResource(R.string.bluetooth_original), color = Color.White)
+                Chips(
+                    listOf("low" to stringResource(R.string.bt_low), "full" to stringResource(R.string.bt_full)),
+                    if (low) "low" else "full", true
+                ) { LiveControls.setBtLow(context, it == "low") }
+                Text(stringResource(R.string.bt_hint), color = TextSecondary, fontSize = 11.sp)
             } else {
                 VolumeRow(
                     stringResource(R.string.vol_original), original,

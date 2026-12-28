@@ -8,7 +8,10 @@ import kotlinx.coroutines.flow.asStateFlow
 object LiveControls {
     private val pausedState = MutableStateFlow(false)
     private val sizeState = MutableStateFlow(56)
-    private val syncState = MutableStateFlow("auto")
+    private val syncState = MutableStateFlow("0")
+    private val btLowState = MutableStateFlow(true)
+    /** With Bluetooth: true keeps the original low, false leaves it at its normal level. */
+    val btLow = btLowState.asStateFlow()
     private val shownState = MutableStateFlow(true)
     val paused = pausedState.asStateFlow()
     /** Whether the user wants the floating button at all. */
@@ -21,7 +24,8 @@ object LiveControls {
 
     fun load(context: Context) {
         sizeState.value = prefs(context).getInt("size", 56)
-        syncState.value = prefs(context).getString("sync", "auto") ?: "auto"
+        syncState.value = prefs(context).getString("sync", "0") ?: "0"
+        btLowState.value = prefs(context).getBoolean("bt_low", true)
         shownState.value = prefs(context).getBoolean("shown", true)
     }
 
@@ -32,6 +36,11 @@ object LiveControls {
     fun setShown(context: Context, shown: Boolean) {
         shownState.value = shown
         prefs(context).edit().putBoolean("shown", shown).apply()
+    }
+
+    fun setBtLow(context: Context, low: Boolean) {
+        btLowState.value = low
+        prefs(context).edit().putBoolean("bt_low", low).apply()
     }
 
     fun setSize(context: Context, size: Int) {

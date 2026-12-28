@@ -163,10 +163,13 @@
     <string name="tokens_limit">Daily limit used by the bar</string>
     <string name="tokens_left">Today: %1$,d used · about %2$,d left (estimate)</string>
     <string name="tokens_exhausted">Google says the quota is used up</string>
-    <string name="bluetooth_original">Bluetooth: original set to about 20 % by Android</string>
+    <string name="bluetooth_original">Original sound (Bluetooth)</string>
     <string name="bubble_size">Floating button size: %1$d</string>
     <string name="bubble_allow">Allow the floating button</string>
     <string name="sync_title">Delay the original voice (sync)</string>
     <string name="sync_bluetooth">Not available with Bluetooth</string>
     <string name="bubble_show">Floating button</string>
+    <string name="bt_low">Low (≈20 %)</string>
+    <string name="bt_full">Normal (100 %)</string>
+    <string name="bt_hint">Choose Normal to listen with a reading app such as Speechify: “Low” can pause it.</string>
 </resources>

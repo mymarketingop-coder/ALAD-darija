@@ -159,10 +159,13 @@
     <string name="tokens_limit">Limite par jour utilisée par la barre</string>
     <string name="tokens_left">Aujourd\'hui : %1$,d utilisés · reste environ %2$,d (estimation)</string>
     <string name="tokens_exhausted">Google indique que le quota est épuisé</string>
-    <string name="bluetooth_original">Bluetooth : original fixé à environ 20 % par Android</string>
+    <string name="bluetooth_original">Son original (Bluetooth)</string>
     <string name="bubble_size">Taille du bouton flottant : %1$d</string>
     <string name="bubble_allow">Autoriser le bouton flottant</string>
     <string name="sync_title">Retarder la voix originale (synchro)</string>
     <string name="sync_bluetooth">Indisponible en Bluetooth</string>
     <string name="bubble_show">Bouton flottant</string>
+    <string name="bt_low">Bas (≈20 %)</string>
+    <string name="bt_full">Normal (100 %)</string>
+    <string name="bt_hint">Avec une appli de lecture comme Speechify, choisissez Normal : « Bas » peut la mettre en pause.</string>
 </resources>

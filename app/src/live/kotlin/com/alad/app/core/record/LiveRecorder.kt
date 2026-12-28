@@ -46,7 +46,6 @@ object LiveRecorder {
     private class Session(
         val dir: File,
         val recorder: MediaRecorder,
-        val display: VirtualDisplay,
         val dub: DubTimeline,
         val source: DubTimeline,
         val startedAt: Long
@@ -55,6 +54,13 @@ object LiveRecorder {
     }
 
     @Volatile private var session: Session? = null
+    /** Android 14 allows one mirror per permission: it is kept between two recordings. */
+    private var mirror: VirtualDisplay? = null
+
+    fun releaseMirror() {
+        mirror?.release()
+        mirror = null
+    }
 
     private fun prefs(context: Context) = context.getSharedPreferences("alad_ui", Context.MODE_PRIVATE)
     fun isEnabled(context: Context) = prefs(context).getBoolean("live_record", false)
@@ -66,11 +72,10 @@ object LiveRecorder {
         Handler(Looper.getMainLooper()).post { Toast.makeText(context, text, Toast.LENGTH_LONG).show() }
     }
 
-    /** Android allows one screen mirror per permission, so call this once per projection. */
+    /** Can be called several times during one projection, between two [stop]. */
     fun start(context: Context, projection: MediaProjection) {
         val app = LocaleHelper.wrap(context.applicationContext)
         var recorder: MediaRecorder? = null
-        var display: VirtualDisplay? = null
         try {
             val dir = File(app.cacheDir, "live/${System.currentTimeMillis()}").apply { mkdirs() }
             val landscape = isLandscape(app)
@@ -88,21 +93,27 @@ object LiveRecorder {
             r.setMaxDuration(MAX_MS)
             r.setOutputFile(File(dir, "picture.mp4").path)
             r.prepare()
-            val d = projection.createVirtualDisplay(
-                "alad-record", width, height, app.resources.displayMetrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null
-            ) ?: error("no virtual display")
-            display = d
+            val dpi = app.resources.displayMetrics.densityDpi
+            val shown = mirror
+            if (shown == null) {
+                mirror = projection.createVirtualDisplay(
+                    "alad-record", width, height, dpi,
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, r.surface, null, null
+                ) ?: error("no virtual display")
+            } else {
+                shown.resize(width, height, dpi)
+                shown.setSurface(r.surface)
+            }
             r.start()
             session = Session(
-                dir, r, d,
+                dir, r,
                 DubTimeline(File(dir, "dub.pcm")), DubTimeline(File(dir, "source.pcm")),
                 SystemClock.elapsedRealtime()
             )
             _state.value = RecordState(recording = true, message = app.getString(R.string.record_running))
         } catch (e: Exception) {
             Log.e(TAG, "Could not start recording", e)
-            display?.release()
+            mirror?.setSurface(null)
             recorder?.release()
             val text = app.getString(R.string.record_failed, e.message ?: "")
             _state.value = RecordState(message = text)
@@ -149,7 +160,7 @@ object LiveRecorder {
             Log.w(TAG, "Nothing was recorded", e)
             ok = false
         }
-        s.display.release()
+        mirror?.setSurface(null)
         s.recorder.release()
         // Makes the soundtrack at least as long as the picture
         s.source.add(ByteArray(2), ms / 1000.0)

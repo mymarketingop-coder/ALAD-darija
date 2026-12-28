@@ -11,22 +11,35 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
+import com.alad.app.R
 import com.alad.app.core.LiveControls
+import com.alad.app.core.LocaleHelper
 import kotlin.math.abs
 
 /**
  * A round pause / play button over the other apps, with a small cross that ends the dubbing
- * and closes it. It can be dragged out of the way.
+ * and closes it, and a small one that records. It can be dragged out of the way.
+ * [onRecord] gets true for landscape, false for portrait, null to stop.
  */
-class FloatingButton(private val context: Context, private val onClose: () -> Unit) {
+class FloatingButton(
+    private val context: Context,
+    private val onRecord: (Boolean?) -> Unit,
+    private val onClose: () -> Unit
+) {
     private val main = Handler(Looper.getMainLooper())
     private val windows = context.getSystemService(WindowManager::class.java)
     private var view: FrameLayout? = null
     private var removed = false
+    private var choosing = false
+    private var recording = false
+    private var lastSize = 56
+    private var lastPaused = false
     private val params = WindowManager.LayoutParams(
         WindowManager.LayoutParams.WRAP_CONTENT,
         WindowManager.LayoutParams.WRAP_CONTENT,
@@ -40,9 +53,13 @@ class FloatingButton(private val context: Context, private val onClose: () -> Un
     }
 
     /** Shows the button, redraws it, or hides it when the user does not want it. */
-    fun update(size: Int, paused: Boolean, shown: Boolean) {
+    fun update(size: Int, paused: Boolean, shown: Boolean, isRecording: Boolean) {
         main.post {
             if (removed) return@post
+            lastSize = size
+            lastPaused = paused
+            recording = isRecording
+            if (recording) choosing = false
             if (!shown || !Settings.canDrawOverlays(context)) {
                 detach()
                 return@post
@@ -55,11 +72,27 @@ class FloatingButton(private val context: Context, private val onClose: () -> Un
             button.text = if (paused) "▶" else "❚❚"
             button.textSize = size * 0.34f
             (button.background as GradientDrawable).setColor(Color.parseColor(if (paused) "#DD4F46E5" else "#DDC62F45"))
-            // The cross sits beside the top corner, so a tap on one does not hit the other
-            button.layoutParams = FrameLayout.LayoutParams(px, px, Gravity.BOTTOM or Gravity.START)
-            container.getChildAt(1).layoutParams = FrameLayout.LayoutParams(cross, cross, Gravity.TOP or Gravity.END)
-            params.width = px + cross * 3 / 4
-            params.height = px + cross / 2
+            // The small buttons sit beside the corners, so a tap on one does not hit the other
+            button.layoutParams = FrameLayout.LayoutParams(px, px, Gravity.CENTER_VERTICAL or Gravity.START)
+            val side = px - cross / 4
+            container.getChildAt(1).layoutParams =
+                FrameLayout.LayoutParams(cross, cross, Gravity.TOP or Gravity.START).apply { leftMargin = side }
+            val record = container.getChildAt(2) as TextView
+            record.layoutParams =
+                FrameLayout.LayoutParams(cross, cross, Gravity.BOTTOM or Gravity.START).apply { leftMargin = side }
+            record.text = if (recording) "■" else "●"
+            record.setTextColor(Color.parseColor(if (recording) "#FFFFFF" else "#FF5A6E"))
+            (record.background as GradientDrawable).setColor(Color.parseColor(if (recording) "#EEC62F45" else "#EE222235"))
+            val choices = container.getChildAt(3) as LinearLayout
+            val choiceWidth = (CHOICE_DP * density).toInt()
+            choices.visibility = if (choosing) View.VISIBLE else View.GONE
+            choices.layoutParams =
+                FrameLayout.LayoutParams(choiceWidth, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.START)
+                    .apply { leftMargin = side + cross + (4 * density).toInt() }
+            params.width = side + cross + if (choosing) choiceWidth + (4 * density).toInt() else 0
+            params.height = maxOf(px + cross / 2, cross * 2 + (8 * density).toInt(), if (choosing) (112 * density).toInt() else 0)
+            // Seen less in the recorded picture
+            container.alpha = if (recording) 0.55f else 1f
             try {
                 if (view == null) {
                     windows.addView(container, params)
@@ -134,12 +167,50 @@ class FloatingButton(private val context: Context, private val onClose: () -> Un
         }
         close.contentDescription = "✕"
         close.setOnClickListener { onClose() }
+        val record = TextView(context)
+        record.textSize = 13f
+        record.gravity = Gravity.CENTER
+        record.background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+        record.contentDescription = "REC"
+        record.setOnClickListener {
+            if (recording) {
+                onRecord(null)
+            } else {
+                choosing = !choosing
+                update(lastSize, lastPaused, true, false)
+            }
+        }
+        val texts = LocaleHelper.wrap(context.applicationContext)
+        val choices = LinearLayout(context)
+        choices.orientation = LinearLayout.VERTICAL
+        listOf(true to R.string.record_landscape, false to R.string.record_portrait).forEach { (landscape, label) ->
+            val choice = TextView(context)
+            choice.text = texts.getString(label)
+            choice.textSize = 13f
+            choice.gravity = Gravity.CENTER
+            choice.setTextColor(Color.WHITE)
+            val pad = (8 * context.resources.displayMetrics.density).toInt()
+            choice.setPadding(pad, pad, pad, pad)
+            choice.background = GradientDrawable().apply {
+                cornerRadius = pad.toFloat()
+                setColor(Color.parseColor("#EE222235"))
+            }
+            choice.setOnClickListener {
+                choosing = false
+                update(lastSize, lastPaused, true, false)
+                onRecord(landscape)
+            }
+            choices.addView(choice, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 2 })
+        }
         container.addView(button)
         container.addView(close)
+        container.addView(record)
+        container.addView(choices)
         return container
     }
 
     private companion object {
-        const val CROSS_DP = 26
+        const val CROSS_DP = 28
+        const val CHOICE_DP = 130
     }
 }
