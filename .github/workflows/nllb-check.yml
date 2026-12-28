@@ -9,6 +9,8 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-java@v4
@@ -26,6 +28,12 @@ jobs:
         curl --fail -L -o model/decoder_model_merged_quantized.onnx $xenova/decoder_model_merged_quantized.onnx
         curl --fail -L -o model/sentencepiece.bpe.model https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/main/sentencepiece.bpe.model
         ls -l model
+    - name: Make the decoder small enough for a phone
+      run: |
+        pip install -q onnx numpy
+        python .github/nllb/shrink.py model/decoder_model_merged_quantized.onnx model/small.onnx
+        mv model/small.onnx model/decoder_model_merged_quantized.onnx
+        ls -l model
     - name: Reference tokenizer
       run: |
         pip install -q transformers sentencepiece protobuf
@@ -36,3 +44,14 @@ jobs:
         kotlinc app/src/video/kotlin/com/alad/app/core/offline/Nllb.kt .github/nllb/Check.kt -cp ort.jar -include-runtime -d check.jar
         /usr/bin/time -v java -cp check.jar:ort.jar CheckKt model 2> time.log || { cat time.log; exit 1; }
         grep "Maximum resident" time.log
+        cp model/decoder_model_merged_quantized.onnx nllb-decoder-int8.onnx
+    - name: Publish the small decoder for the app to download
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: nllb-egyptian-v1
+        name: Egyptian translation model
+        make_latest: 'false'
+        body: |
+          Decoder of Meta's NLLB-200 distilled 600M (8-bit export by Xenova), changed to use less memory.
+          Licence CC-BY-NC 4.0: not for commercial use. https://huggingface.co/facebook/nllb-200-distilled-600M
+        files: nllb-decoder-int8.onnx
