@@ -1,0 +1,44 @@
+name: Egyptian translation check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+    paths: [ ".github/nllb/**", ".github/workflows/nllb-check.yml", "app/src/video/kotlin/com/alad/app/core/offline/Nllb.kt" ]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: ONNX Runtime versions on Maven
+      run: |
+        for a in onnxruntime onnxruntime-android; do
+          echo "== $a"
+          curl --fail -s https://repo1.maven.org/maven2/com/microsoft/onnxruntime/$a/maven-metadata.xml | grep '<version>' | tail -6
+        done
+    - name: Download the model as the app does
+      run: |
+        mkdir model
+        xenova=https://huggingface.co/Xenova/nllb-200-distilled-600M/resolve/main/onnx
+        curl --fail -L -o model/encoder_model_quantized.onnx $xenova/encoder_model_quantized.onnx
+        curl --fail -L -o model/decoder_model_merged_quantized.onnx $xenova/decoder_model_merged_quantized.onnx
+        curl --fail -L -o model/sentencepiece.bpe.model https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/main/sentencepiece.bpe.model
+        ls -l model
+    - name: Reference tokenizer
+      run: |
+        pip install -q transformers sentencepiece protobuf
+        python .github/nllb/reference.py model/reference.tsv
+    - name: Translate with the code of the app
+      run: |
+        curl --fail -L -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+        kotlinc app/src/video/kotlin/com/alad/app/core/offline/Nllb.kt .github/nllb/Check.kt -cp ort.jar -include-runtime -d check.jar
+        /usr/bin/time -v java -cp check.jar:ort.jar CheckKt model 2> time.log || { cat time.log; exit 1; }
+        grep "Maximum resident" time.log
