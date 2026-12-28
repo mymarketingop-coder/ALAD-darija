@@ -168,4 +168,14 @@
     <string name="bt_low">Bas (≈20 %)</string>
     <string name="bt_full">Normal (100 %)</string>
     <string name="bt_hint">Avec une appli de lecture comme Speechify, choisissez Normal : « Bas » peut la mettre en pause.</string>
+    <string name="egypt_choice">Égyptien (essai)</string>
+    <string name="egypt_hint">Traduction égyptienne sans Internet (Meta NLLB-200, usage non commercial). Plus lente et gourmande en mémoire : fermez les grosses applications.</string>
+    <string name="egypt_download">Télécharger le pack égyptien (environ 900 Mo)</string>
+    <string name="egypt_ready">Pack égyptien prêt</string>
+    <string name="egypt_need">Téléchargez d’abord le pack égyptien.</string>
+    <string name="done_channel">Doublage terminé</string>
+    <string name="done_title">Doublage terminé ✅</string>
+    <string name="done_failed">Le doublage a échoué</string>
+    <string name="background_hint">Vous pouvez utiliser d’autres applications pendant le doublage : une notification vous prévient à la fin.</string>
+    <string name="background_battery">S’il s’arrête en arrière-plan : retirer la limite de batterie</string>
 </resources>

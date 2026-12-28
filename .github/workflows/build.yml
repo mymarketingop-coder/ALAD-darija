@@ -26,6 +26,22 @@ jobs:
         curl --fail --location --retry 3 -o app/libs/sherpa-onnx.aar \
           https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
 
+    # The speech library carries its own ONNX Runtime with other version marks, so the one
+    # for the translation is renamed and both live side by side.
+    - name: Prepare the translation library
+      run: |
+        curl --fail --location --retry 3 -o ort.aar \
+          https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/1.28.0/onnxruntime-android-1.28.0.aar
+        mkdir ort && cd ort && unzip -q ../ort.aar
+        sudo apt-get install -y -q patchelf > /dev/null
+        rm -rf jni/armeabi-v7a jni/x86 jni/x86_64
+        cd jni/arm64-v8a
+        mv libonnxruntime.so libonnxruntime_nllb.so
+        patchelf --set-soname libonnxruntime_nllb.so libonnxruntime_nllb.so
+        patchelf --replace-needed libonnxruntime.so libonnxruntime_nllb.so libonnxruntime4j_jni.so
+        readelf -d libonnxruntime4j_jni.so | grep NEEDED
+        cd ../.. && zip -q -r ../app/libs/ort-nllb.aar .
+
     - name: Build debug APK
       # A second try covers short failures of the download servers
       run: |

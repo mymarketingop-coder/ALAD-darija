@@ -11,8 +11,8 @@ android {
         applicationId = "com.alad.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 24
-        versionName = "3.8.0"
+        versionCode = 25
+        versionName = "3.9.0"
 
         // 64-bit phones only, which keeps the APK smaller
         ndk { abiFilters += "arm64-v8a" }
@@ -131,6 +131,8 @@ dependencies {
 
     // Offline dubbing: speech recognition and voices (downloaded by the build), translation, archives
     "videoImplementation"(files("libs/sherpa-onnx.aar"))
+    // ONNX Runtime for the Egyptian translation, prepared by the build (see build.yml)
+    "videoImplementation"(files("libs/ort-nllb.aar"))
     "videoImplementation"("com.google.mlkit:translate:17.0.3")
     "videoImplementation"("org.apache.commons:commons-compress:1.26.2")
 

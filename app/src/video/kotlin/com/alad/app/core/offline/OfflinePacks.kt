@@ -71,6 +71,43 @@ object OfflinePacks {
     fun asrDir(context: Context) = File(root(context), ASR)
     fun vad(context: Context) = File(root(context), "silero_vad.onnx")
 
+    fun egyptianDir(context: Context) = File(root(context), "nllb-egyptian")
+    fun egyptianReady(context: Context) = File(egyptianDir(context), "complete").exists()
+
+    /** The extra translation model (about 900 MB) for Egyptian Arabic. */
+    fun downloadEgyptian(context: Context) {
+        if (job?.isCompleted == false) return
+        val app = LocaleHelper.wrap(context.applicationContext)
+        _state.value = PackState(ready = isReady(app), running = true)
+        job = scope.launch {
+            try {
+                val dir = egyptianDir(app).apply { mkdirs() }
+                val missing = 1000L * 1024 * 1024 - (dir.listFiles()?.sumOf { it.length() } ?: 0L)
+                if (dir.usableSpace < missing) error(app.getString(R.string.offline_no_space))
+                val client = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).build()
+                val files = listOf(
+                    Nllb.TOKENIZER to "https://huggingface.co/facebook/nllb-200-distilled-600M/resolve/main/${Nllb.TOKENIZER}",
+                    Nllb.ENCODER to "https://huggingface.co/Xenova/nllb-200-distilled-600M/resolve/main/onnx/${Nllb.ENCODER}",
+                    Nllb.DECODER to "https://github.com/mymarketingop-coder/ALAD-darija/releases/download/nllb-egyptian-v1/nllb-decoder-int8.onnx"
+                )
+                files.forEachIndexed { i, (name, url) ->
+                    val out = File(dir, name)
+                    if (!out.exists()) fetch(app, client, url, out, i + 1)
+                }
+                File(dir, "complete").writeText("1")
+                _state.value = PackState(ready = isReady(app), message = app.getString(R.string.egypt_ready))
+            } catch (e: CancellationException) {
+                _state.value = PackState(ready = isReady(app))
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Egyptian download failed", e)
+                val reason = if (e is UnknownHostException) app.getString(R.string.offline_no_network)
+                else (e.message ?: "").take(200)
+                _state.value = PackState(ready = isReady(app), message = app.getString(R.string.offline_failed, reason))
+            }
+        }
+    }
+
     fun isReady(context: Context) = marker(context).exists() && vad(context).exists() &&
         File(asrDir(context), "complete").exists() && File(ttsDir(context), "complete").exists()
 
@@ -211,6 +248,7 @@ object OfflinePacks {
                         if (done - shown > 1_000_000) {
                             shown = done
                             _state.value = PackState(
+                                ready = _state.value.ready,
                                 running = true,
                                 message = app.getString(R.string.offline_downloading, step, (done shr 20).toInt()),
                                 progress = if (total > 0) done.toFloat() / total else 0f

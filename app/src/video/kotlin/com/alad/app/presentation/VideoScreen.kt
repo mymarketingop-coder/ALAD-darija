@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -51,6 +52,14 @@ fun VideoScreen() {
     var confirm by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
 
+    // Without this, newer phones show neither the progress nor the "finished" notice
+    val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33) notices.launch("android.permission.POST_NOTIFICATIONS")
+    }
+    val power = remember { context.getSystemService(PowerManager::class.java) }
+    var unrestricted by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             FileDubber.start(context, uri, FileDubOptions(source, target, voice, dub, original))
@@ -68,6 +77,7 @@ fun VideoScreen() {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 kept = OfflinePacks.canKeep(context)
+                unrestricted = power.isIgnoringBatteryOptimizations(context.packageName)
                 OfflinePacks.refresh(context)
             }
         }
@@ -157,9 +167,29 @@ fun VideoScreen() {
                 source, !busy
             ) { source = it; saved.edit().putString("offline_source", it).apply() }
             Text(stringResource(R.string.offline_target), color = Color.White)
-            Chips(listOf("ar" to "العربية", "fr" to "Français", "en" to "English"), target, !busy) {
+            Chips(
+                listOf(
+                    "ar" to "العربية", OfflineEngine.EGYPTIAN to stringResource(R.string.egypt_choice),
+                    "fr" to "Français", "en" to "English"
+                ),
+                target, !busy
+            ) {
                 target = it
                 saved.edit().putString("offline_target", it).apply()
+            }
+            if (target == OfflineEngine.EGYPTIAN) {
+                Text(stringResource(R.string.egypt_hint), color = TextSecondary, fontSize = 12.sp)
+                if (!OfflinePacks.egyptianReady(context)) {
+                    Button(
+                        onClick = {
+                            if (packs.running) OfflinePacks.cancel() else {
+                                OfflinePacks.downloadEgyptian(context)
+                                DubWorkService.start(context)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(stringResource(if (packs.running) R.string.file_cancel else R.string.egypt_download)) }
+                }
             }
             Text(stringResource(R.string.file_voice), color = Color.White)
             val woman = stringResource(R.string.offline_woman)
@@ -208,13 +238,20 @@ fun VideoScreen() {
 
         Button(
             onClick = { if (state.running) FileDubber.cancel() else picker.launch(arrayOf("video/*")) },
-            enabled = state.running || (packs.ready && !packs.running),
+            enabled = state.running || (packs.ready && !packs.running &&
+                (target != OfflineEngine.EGYPTIAN || OfflinePacks.egyptianReady(context))),
             modifier = Modifier.fillMaxWidth().height(64.dp)
         ) {
             Text(stringResource(if (state.running) R.string.file_cancel else R.string.file_choose), fontSize = 18.sp)
         }
         if (state.running) LinearProgressIndicator(progress = { state.progress }, modifier = Modifier.fillMaxWidth())
         if (state.message.isNotEmpty()) Text(state.message, color = NeonCyan)
+        Text(stringResource(R.string.background_hint), color = TextSecondary, fontSize = 12.sp)
+        if (!unrestricted) {
+            TextButton(onClick = {
+                runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }) { Text(stringResource(R.string.background_battery), color = NeonCyan) }
+        }
         state.result?.let { uri ->
             OutlinedButton(
                 onClick = {

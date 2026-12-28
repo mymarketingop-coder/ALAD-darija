@@ -42,6 +42,10 @@ class Heard(val line: Line, val language: String)
 /** Speech recognition, translation and voices, all on the phone. */
 object OfflineEngine {
 
+    /** The extra choice of dubbing language; it is spoken with the Arabic voices. */
+    const val EGYPTIAN = "arz"
+    fun spoken(target: String) = if (target == EGYPTIAN) "ar" else target
+
     private fun threads() = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
 
     /** Cuts 16 kHz sound into sentences and writes down what is said. Feed it 512 samples at a time. */
@@ -157,7 +161,23 @@ object OfflineEngine {
     }
 
     /** Translates each sentence into [target] ("ar", "fr" or "en"). */
-    fun translate(context: Context, heard: List<Heard>, target: String, job: CoroutineContext): List<Line> {
+    fun translate(
+        context: Context,
+        heard: List<Heard>,
+        target: String,
+        job: CoroutineContext,
+        onProgress: (Float) -> Unit = {}
+    ): List<Line> {
+        if (target == EGYPTIAN) {
+            val written = Nllb(OfflinePacks.egyptianDir(context), threads())
+                .translate(heard.map { it.language to it.line.text }, EGYPTIAN) {
+                    job.ensureActive()
+                    onProgress(it.toFloat() / heard.size)
+                }
+            // Sentences in an unknown language (often noise or music) come back empty
+            return heard.zip(written).filter { it.second.isNotBlank() }
+                .map { (sentence, text) -> Line(sentence.line.start, sentence.line.end, text) }
+        }
         val manager = RemoteModelManager.getInstance()
         val present = Tasks.await(manager.getDownloadedModels(TranslateRemoteModel::class.java))
             .map { it.language }.toSet() + TranslateLanguage.ENGLISH
@@ -202,7 +222,7 @@ object OfflineEngine {
         context: Context,
         private val language: String,
         private val voice: Int,
-        private val steps: Int = 8
+        private val steps: Int = 5
     ) {
         private val tts: OfflineTts
 
@@ -257,11 +277,12 @@ object OfflineEngine {
     /** Plays a short sentence with the chosen voice. */
     fun preview(context: Context, language: String, voice: Int) {
         val text = when (language) {
+            EGYPTIAN -> "إزيك؟ ده صوتي. أتمنى تستمتع بالفيديو."
             "ar" -> "مرحبا، هذا هو صوتي. أتمنى لك مشاهدة ممتعة."
             "fr" -> "Bonjour, voici ma voix. Je vous souhaite un bon visionnage."
             else -> "Hello, this is my voice. Enjoy your video."
         }
-        val speaker = Speaker(context, language, voice)
+        val speaker = Speaker(context, spoken(language), voice)
         val pcm = try {
             speaker.speak(text, 0.0)
         } finally {

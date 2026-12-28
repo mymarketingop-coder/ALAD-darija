@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- kept inside the area every launcher shape shows -->
+    <group android:pivotX="54" android:pivotY="60" android:scaleX="0.8" android:scaleY="0.8" android:translateY="-6">
+    <!-- the screen of a video -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M31,30h46a7,7 0,0 1,7 7v26a7,7 0,0 1,-7 7h-46a7,7 0,0 1,-7 -7v-26a7,7 0,0 1,7 -7z" />
+    <path android:fillColor="#EA580C" android:pathData="M47,39L68,50L47,61Z" />
+    <!-- the new voice under it -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4.5" android:strokeLineCap="round"
+        android:pathData="M38,79v4 M46,76v10 M54,73v16 M62,76v10 M70,79v4" />
+    </group>
+</vector>

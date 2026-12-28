@@ -56,6 +56,9 @@ object FileDubber {
             lastVideo = null
             val dir = folder(app).apply { deleteRecursively(); mkdirs() }
             if (!OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
+            if (options.targetLanguage == OfflineEngine.EGYPTIAN && !OfflinePacks.egyptianReady(app)) {
+                error(app.getString(R.string.egypt_need))
+            }
             checkVideo(app, video, 24 * 60)
             if (dir.usableSpace < 500L * 1024 * 1024) error(app.getString(R.string.file_no_space))
             val send = File(dir, "send.pcm")
@@ -117,9 +120,11 @@ object FileDubber {
         }
         if (heard.isEmpty()) error(app.getString(R.string.file_no_speech))
         _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f)
-        val lines = OfflineEngine.translate(app, heard, options.targetLanguage, job)
+        val lines = OfflineEngine.translate(app, heard, options.targetLanguage, job) {
+            _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f + 0.05f * it)
+        }
         if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val speaker = OfflineEngine.Speaker(app, options.targetLanguage, options.voice)
+        val speaker = OfflineEngine.Speaker(app, OfflineEngine.spoken(options.targetLanguage), options.voice)
         val timeline = DubTimeline(dub)
         try {
             for ((i, line) in lines.withIndex()) {
