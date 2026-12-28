@@ -1,7 +1,8 @@
 import glob
+import os
 import sherpa_onnx
 
-tts_dir = glob.glob("sherpa-onnx-supertonic-3-*")[0]
+tts_dir = [p for p in glob.glob("sherpa-onnx-supertonic-3-*") if os.path.isdir(p)][0]
 tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
     supertonic=sherpa_onnx.OfflineTtsSupertonicModelConfig(
         duration_predictor=f"{tts_dir}/duration_predictor.int8.onnx",
@@ -21,7 +22,7 @@ vad_config.sample_rate = 16000
 for lang, text in [("ar", "مرحبا، كيف حالك اليوم؟"), ("fr", "Bonjour, comment allez-vous aujourd'hui ?"), ("en", "Hello, how are you today?")]:
     config = sherpa_onnx.GenerationConfig()
     config.sid = 0
-    config.num_steps = 8
+    config.num_steps = 5
     config.extra["lang"] = lang
     audio = tts.generate(text, config)
     print(lang, "spoken seconds:", len(audio.samples) / audio.sample_rate)
