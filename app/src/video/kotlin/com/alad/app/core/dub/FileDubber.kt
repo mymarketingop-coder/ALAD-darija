@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.IOException
 import kotlin.coroutines.coroutineContext
 
 data class FileDubState(
@@ -59,13 +60,47 @@ object FileDubber {
             if (options.targetLanguage == OfflineEngine.EGYPTIAN && !OfflinePacks.egyptianReady(app)) {
                 error(app.getString(R.string.egypt_need))
             }
-            checkVideo(app, video, 24 * 60)
-            if (dir.usableSpace < 500L * 1024 * 1024) error(app.getString(R.string.file_no_space))
+            // Works on a copy: the permission on the chosen video is lost if the app is closed
+            // while dubbing, and some videos (cloud, chat apps) cannot be read piece by piece.
+            val input = File(dir, "input")
+            copyVideo(app, video, input, coroutineContext)
+            val local = Uri.fromFile(input)
+            try {
+                checkVideo(app, local, 24 * 60)
+            } catch (e: IOException) {
+                error(app.getString(R.string.file_unreadable))
+            }
             val send = File(dir, "send.pcm")
-            decodeAudio(app, video, send, File(dir, "original.pcm"), coroutineContext)
+            decodeAudio(app, local, send, File(dir, "original.pcm"), coroutineContext)
             dubTrack(app, send, options, File(dir, "dub.pcm"))
-            lastVideo = video
-            save(app, video, options.dubVolume, options.originalVolume)
+            lastVideo = local
+            save(app, local, options.dubVolume, options.originalVolume)
+        }
+    }
+
+    private fun copyVideo(app: Context, video: Uri, out: File, job: CoroutineContext) {
+        val stream = try {
+            app.contentResolver.openInputStream(video)
+        } catch (e: Exception) {
+            null
+        } ?: error(app.getString(R.string.file_unreadable))
+        stream.use { input ->
+            out.outputStream().use { output ->
+                val buffer = ByteArray(1 shl 16)
+                var copied = 0L
+                while (true) {
+                    job.ensureActive()
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    output.write(buffer, 0, n)
+                    copied += n
+                    // Keeps room for the sound files and the finished copy
+                    if (out.parentFile!!.usableSpace < 500L * 1024 * 1024) {
+                        error(app.getString(R.string.file_no_space))
+                    }
+                }
+                if (copied == 0L) error(app.getString(R.string.file_unreadable))
+            }
         }
     }
 
@@ -124,7 +159,7 @@ object FileDubber {
             _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f + 0.05f * it)
         }
         if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val speaker = OfflineEngine.Speaker(app, OfflineEngine.spoken(options.targetLanguage), options.voice)
+        val speaker = OfflineEngine.voice(app, OfflineEngine.spoken(options.targetLanguage), options.voice)
         val timeline = DubTimeline(dub)
         try {
             for ((i, line) in lines.withIndex()) {

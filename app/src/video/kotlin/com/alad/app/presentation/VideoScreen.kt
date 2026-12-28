@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -26,6 +27,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.alad.app.R
 import com.alad.app.core.dub.FileDubOptions
 import com.alad.app.core.dub.FileDubber
+import com.alad.app.core.offline.AzureVoice
 import com.alad.app.core.offline.OfflineEngine
 import com.alad.app.core.offline.OfflinePacks
 import com.alad.app.core.service.DubWorkService
@@ -34,6 +36,8 @@ import com.alad.app.ui.theme.TextSecondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private fun arabic(language: String) = language == "ar" || language == OfflineEngine.EGYPTIAN
 
 @Composable
 fun VideoScreen() {
@@ -51,6 +55,9 @@ fun VideoScreen() {
     var kept by remember { mutableStateOf(OfflinePacks.canKeep(context)) }
     var confirm by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
+    val azure = remember { AzureVoice.prefs(context) }
+    var azureKey by remember { mutableStateOf(azure.getString("azure_key", "").orEmpty()) }
+    var azureRegion by remember { mutableStateOf(azure.getString("azure_region", "").orEmpty()) }
 
     // Without this, newer phones show neither the progress nor the "finished" notice
     val notices = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
@@ -62,7 +69,9 @@ fun VideoScreen() {
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            FileDubber.start(context, uri, FileDubOptions(source, target, voice, dub, original))
+            FileDubber.start(context, uri, FileDubOptions(
+                source, target, if (voice >= AzureVoice.FIRST && !arabic(target)) 0 else voice, dub, original
+            ))
             DubWorkService.start(context)
         }
     }
@@ -160,12 +169,19 @@ fun VideoScreen() {
         Section {
             Text(stringResource(R.string.offline_source), color = Color.White)
             Chips(
-                listOf(
-                    "en" to "English", "fr" to "Français", "ar" to "العربية", "es" to "Español",
-                    "" to stringResource(R.string.offline_auto)
-                ),
+                listOf("en" to "English", "fr" to "Français", "ar" to "العربية", "es" to "Español"),
                 source, !busy
             ) { source = it; saved.edit().putString("offline_source", it).apply() }
+            val detect = { source = ""; saved.edit().putString("offline_source", "").apply() }
+            if (source.isEmpty()) {
+                Button(onClick = detect, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("✓ " + stringResource(R.string.offline_auto))
+                }
+            } else {
+                OutlinedButton(onClick = detect, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.offline_auto))
+                }
+            }
             Text(stringResource(R.string.offline_target), color = Color.White)
             Chips(
                 listOf(
@@ -194,10 +210,35 @@ fun VideoScreen() {
             Text(stringResource(R.string.file_voice), color = Color.White)
             val woman = stringResource(R.string.offline_woman)
             val man = stringResource(R.string.offline_man)
+            val online = if (!arabic(target)) emptyList() else listOf(
+                AzureVoice.FIRST.toString() to stringResource(R.string.azure_woman),
+                (AzureVoice.FIRST + 1).toString() to stringResource(R.string.azure_man)
+            )
             Chips(
-                (0..9).map { it.toString() to if (it < 5) "$woman ${it + 1}" else "$man ${it - 4}" },
-                voice.toString(), !busy
+                online + (0..9).map { it.toString() to if (it < 5) "$woman ${it + 1}" else "$man ${it - 4}" },
+                (if (voice >= AzureVoice.FIRST && !arabic(target)) 0 else voice).toString(), !busy
             ) { voice = it.toInt(); saved.edit().putInt("offline_voice", voice).apply() }
+            if (voice >= AzureVoice.FIRST && arabic(target)) {
+                Text(stringResource(R.string.azure_hint), color = TextSecondary, fontSize = 12.sp)
+                OutlinedTextField(
+                    value = azureKey,
+                    onValueChange = { azureKey = it; azure.edit().putString("azure_key", it).apply() },
+                    label = { Text(stringResource(R.string.azure_key)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = azureRegion,
+                    onValueChange = { azureRegion = it; azure.edit().putString("azure_region", it).apply() },
+                    label = { Text(stringResource(R.string.azure_region)) },
+                    singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth()
+                )
+                TextButton(onClick = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://portal.azure.com/")))
+                    }
+                }) { Text(stringResource(R.string.azure_open), color = NeonCyan) }
+            }
             TextButton(
                 onClick = {
                     playing = true

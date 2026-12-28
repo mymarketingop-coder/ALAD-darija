@@ -127,7 +127,7 @@
     <string name="offline_listening">جارٍ الاستماع إلى الفيديو…</string>
     <string name="offline_source">لغة الفيديو</string>
     <string name="offline_target">الدبلجة إلى</string>
-    <string name="offline_auto">اكتشاف تلقائي</string>
+    <string name="offline_auto">التعرف تلقائيًا على لغة الفيديو</string>
     <string name="offline_woman">امرأة</string>
     <string name="offline_man">رجل</string>
     <string name="offline_listen">استمع إلى هذا الصوت</string>
@@ -178,4 +178,14 @@
     <string name="done_failed">فشلت الدبلجة</string>
     <string name="background_hint">يمكنك استعمال تطبيقات أخرى أثناء الدبلجة، وسيصلك إشعار عند الانتهاء.</string>
     <string name="background_battery">إذا توقفت في الخلفية: أزل قيد البطارية</string>
+    <string name="file_unreadable">تعذرت قراءة هذا الفيديو (تنزيل غير مكتمل أو صيغة غير مدعومة). جرّب نسخة أخرى.</string>
+    <string name="azure_woman">★ سلمى (عبر الإنترنت)</string>
+    <string name="azure_man">★ شاكر (عبر الإنترنت)</string>
+    <string name="azure_key">مفتاح Azure Speech</string>
+    <string name="azure_region">المنطقة (مثل westeurope)</string>
+    <string name="azure_open">فتح بوابة Azure</string>
+    <string name="azure_hint">أصوات مصرية طبيعية جدًا من مايكروسوفت. تحتاج إلى الإنترنت ومفتاح Azure Speech مجاني خاص بك (F0).</string>
+    <string name="azure_missing">أدخل مفتاح ومنطقة Azure Speech، أو اختر صوتًا من الحزمة.</string>
+    <string name="azure_bad_key">رفضت Azure المفتاح: تحقق من المفتاح والمنطقة.</string>
+    <string name="azure_busy">خدمة Azure مشغولة أو انتهت الحصة المجانية لهذا الشهر.</string>
 </resources>

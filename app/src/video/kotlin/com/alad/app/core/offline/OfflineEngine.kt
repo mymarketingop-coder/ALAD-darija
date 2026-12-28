@@ -114,6 +114,40 @@ object OfflineEngine {
         }
     }
 
+    /** The main language of the first sentences, or "" when nothing is heard. */
+    private fun detect(context: Context, sound: File, job: CoroutineContext): String {
+        val listener = Listener(context, "", 12f, 0.35f)
+        val weight = mutableMapOf<String, Int>()
+        var sentences = 0
+        try {
+            val bytes = ByteArray(1024)
+            sound.inputStream().buffered().use { input ->
+                while (sentences < 6) {
+                    job.ensureActive()
+                    var n = 0
+                    while (n < bytes.size) {
+                        val r = input.read(bytes, n, bytes.size - n)
+                        if (r < 0) break
+                        n += r
+                    }
+                    val more = n == bytes.size
+                    if (more) listener.add(FloatArray(512) { sampleAt(bytes, it) / 32768f })
+                    else listener.end()
+                    while (sentences < 6 && listener.hasSentence()) {
+                        job.ensureActive()
+                        val heard = listener.next() ?: continue
+                        sentences++
+                        weight[heard.language] = (weight[heard.language] ?: 0) + heard.line.text.length
+                    }
+                    if (!more) break
+                }
+            }
+        } finally {
+            listener.release()
+        }
+        return weight.maxByOrNull { it.value }?.key.orEmpty()
+    }
+
     /** Listens to the 16 kHz soundtrack. [language] may be empty to detect it. */
     fun transcribe(
         context: Context,
@@ -122,7 +156,9 @@ object OfflineEngine {
         job: CoroutineContext,
         onProgress: (Float) -> Unit
     ): List<Heard> {
-        val listener = Listener(context, language, 12f, 0.35f)
+        // Short sentences are often mistaken for another language: the first ones decide for all
+        val used = language.ifEmpty { detect(context, sound, job) }
+        val listener = Listener(context, used, 12f, 0.35f)
         val heard = mutableListOf<Heard>()
 
         fun drain() {
@@ -169,13 +205,18 @@ object OfflineEngine {
         onProgress: (Float) -> Unit = {}
     ): List<Line> {
         if (target == EGYPTIAN) {
+            // Languages the Egyptian translator was not given go through English first
+            val (direct, other) = heard.partition { it.language in Nllb.LANGUAGES }
+            val english = if (other.isEmpty()) emptyList()
+            else translate(context, other, "en", job).map { Heard(it, "en") }
+            val all = (direct + english).sortedBy { it.line.start }
             val written = Nllb(OfflinePacks.egyptianDir(context), threads())
-                .translate(heard.map { it.language to it.line.text }, EGYPTIAN) {
+                .translate(all.map { it.language to it.line.text }, EGYPTIAN) {
                     job.ensureActive()
-                    onProgress(it.toFloat() / heard.size)
+                    onProgress(it.toFloat() / all.size)
                 }
             // Sentences in an unknown language (often noise or music) come back empty
-            return heard.zip(written).filter { it.second.isNotBlank() }
+            return all.zip(written).filter { it.second.isNotBlank() }
                 .map { (sentence, text) -> Line(sentence.line.start, sentence.line.end, text) }
         }
         val manager = RemoteModelManager.getInstance()
@@ -217,13 +258,18 @@ object OfflineEngine {
         return out.filterNotNull()
     }
 
+    /** Voices 10 and up are online ones, for Arabic only; the others are in the pack. */
+    fun voice(context: Context, language: String, voice: Int): Voice =
+        if (voice >= AzureVoice.FIRST && language == "ar") AzureVoice(context, voice)
+        else Speaker(context, language, if (voice >= AzureVoice.FIRST) 0 else voice)
+
     /** The voice engine. Voices 0 to 4 are women, 5 to 9 are men. */
     class Speaker(
         context: Context,
         private val language: String,
         private val voice: Int,
         private val steps: Int = 5
-    ) {
+    ) : Voice {
         private val tts: OfflineTts
 
         init {
@@ -256,7 +302,7 @@ object OfflineEngine {
         }
 
         /** 24 kHz mono. Speaks a little faster when the sentence does not fit in [seconds]. */
-        fun speak(text: String, seconds: Double, level: Float = 0.25f): ByteArray {
+        override fun speak(text: String, seconds: Double): ByteArray {
             var (samples, rate) = generate(text, 1.05f)
             val length = samples.size.toDouble() / rate
             if (seconds > 0 && length > seconds * 1.15) {
@@ -266,12 +312,12 @@ object OfflineEngine {
             // The mixer amplifies the dub four times, so the peak is kept at a quarter
             var peak = 0f
             for (s in samples) peak = maxOf(peak, abs(s))
-            val gain = if (peak > 0.01f) level / peak else 0f
+            val gain = if (peak > 0.01f) 0.25f / peak else 0f
             val pcm = ShortArray(samples.size) { (samples[it] * gain * 32767f).toInt().toShort() }
             return Resampler(rate, MIX_RATE).process(pcm).toBytes()
         }
 
-        fun release() = tts.release()
+        override fun release() = tts.release()
     }
 
     /** Plays a short sentence with the chosen voice. */
@@ -282,7 +328,7 @@ object OfflineEngine {
             "fr" -> "Bonjour, voici ma voix. Je vous souhaite un bon visionnage."
             else -> "Hello, this is my voice. Enjoy your video."
         }
-        val speaker = Speaker(context, spoken(language), voice)
+        val speaker = voice(context, spoken(language), voice)
         val pcm = try {
             speaker.speak(text, 0.0)
         } finally {

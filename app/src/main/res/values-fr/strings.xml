@@ -127,7 +127,7 @@
     <string name="offline_listening">Écoute de la vidéo…</string>
     <string name="offline_source">Langue de la vidéo</string>
     <string name="offline_target">Doubler en</string>
-    <string name="offline_auto">Détecter</string>
+    <string name="offline_auto">Reconnaître automatiquement la langue de la vidéo</string>
     <string name="offline_woman">Femme</string>
     <string name="offline_man">Homme</string>
     <string name="offline_listen">Écouter cette voix</string>
@@ -178,4 +178,14 @@
     <string name="done_failed">Le doublage a échoué</string>
     <string name="background_hint">Vous pouvez utiliser d’autres applications pendant le doublage : une notification vous prévient à la fin.</string>
     <string name="background_battery">S’il s’arrête en arrière-plan : retirer la limite de batterie</string>
+    <string name="file_unreadable">Impossible de lire cette vidéo (téléchargement incomplet ou format non pris en charge). Essayez une autre copie.</string>
+    <string name="azure_woman">★ Salma (en ligne)</string>
+    <string name="azure_man">★ Shakir (en ligne)</string>
+    <string name="azure_key">Clé Azure Speech</string>
+    <string name="azure_region">Région (ex. westeurope)</string>
+    <string name="azure_open">Ouvrir le portail Azure</string>
+    <string name="azure_hint">Voix égyptiennes très naturelles de Microsoft. Il faut Internet et votre propre clé Azure Speech gratuite (niveau F0).</string>
+    <string name="azure_missing">Saisissez la clé et la région Azure Speech, ou choisissez une voix du pack.</string>
+    <string name="azure_bad_key">Azure a refusé la clé : vérifiez la clé et la région.</string>
+    <string name="azure_busy">Azure est occupé ou le quota gratuit du mois est épuisé.</string>
 </resources>

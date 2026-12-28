@@ -131,7 +131,7 @@
     <string name="offline_listening">Listening to the video…</string>
     <string name="offline_source">Language of the video</string>
     <string name="offline_target">Dub into</string>
-    <string name="offline_auto">Detect</string>
+    <string name="offline_auto">Recognize the video’s language automatically</string>
     <string name="offline_woman">Woman</string>
     <string name="offline_man">Man</string>
     <string name="offline_listen">Listen to this voice</string>
@@ -182,4 +182,14 @@
     <string name="done_failed">Dubbing failed</string>
     <string name="background_hint">You can use other apps while dubbing: a notification tells you when it is finished.</string>
     <string name="background_battery">If it stops in the background: remove the battery limit</string>
+    <string name="file_unreadable">This video cannot be read (unfinished download or unsupported format). Try another copy of it.</string>
+    <string name="azure_woman">★ Salma (online)</string>
+    <string name="azure_man">★ Shakir (online)</string>
+    <string name="azure_key">Azure Speech key</string>
+    <string name="azure_region">Region (e.g. westeurope)</string>
+    <string name="azure_open">Open the Azure portal</string>
+    <string name="azure_hint">Very natural Egyptian voices by Microsoft. Needs Internet and your own free Azure Speech key (F0 tier).</string>
+    <string name="azure_missing">Enter the Azure Speech key and region, or choose a voice of the pack.</string>
+    <string name="azure_bad_key">Azure refused the key: check the key and the region.</string>
+    <string name="azure_busy">Azure is busy or the free monthly amount is used up.</string>
 </resources>
