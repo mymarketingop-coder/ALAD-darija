@@ -18,12 +18,6 @@ jobs:
     - uses: actions/setup-python@v5
       with:
         python-version: '3.12'
-    - name: ONNX Runtime versions on Maven
-      run: |
-        for a in onnxruntime onnxruntime-android; do
-          echo "== $a"
-          curl --fail -s https://repo1.maven.org/maven2/com/microsoft/onnxruntime/$a/maven-metadata.xml | grep '<version>' | tail -6
-        done
     - name: Download the model as the app does
       run: |
         mkdir model
@@ -38,7 +32,7 @@ jobs:
         python .github/nllb/reference.py model/reference.tsv
     - name: Translate with the code of the app
       run: |
-        curl --fail -L -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.22.0/onnxruntime-1.22.0.jar
+        curl --fail -L -o ort.jar https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime/1.28.0/onnxruntime-1.28.0.jar
         kotlinc app/src/video/kotlin/com/alad/app/core/offline/Nllb.kt .github/nllb/Check.kt -cp ort.jar -include-runtime -d check.jar
         /usr/bin/time -v java -cp check.jar:ort.jar CheckKt model 2> time.log || { cat time.log; exit 1; }
         grep "Maximum resident" time.log

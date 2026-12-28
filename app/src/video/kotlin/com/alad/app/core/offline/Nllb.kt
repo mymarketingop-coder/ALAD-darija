@@ -9,7 +9,6 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 import java.text.Normalizer
-import kotlin.math.max
 import kotlin.math.min
 
 /*
@@ -23,8 +22,6 @@ class NllbTokenizer(model: File) {
     private val pieces = ArrayList<String>(260_000)
     private val ids = HashMap<String, Int>(400_000)
     private val scores = ArrayList<Float>(260_000)
-    private var longest = 1
-    private var lowest = 0f
 
     init {
         val data = ByteBuffer.wrap(model.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
@@ -73,8 +70,6 @@ class NllbTokenizer(model: File) {
             // Only ordinary pieces are searched for in a text
             if (type == 1) {
                 ids[piece] = pieces.size
-                longest = max(longest, piece.length)
-                lowest = min(lowest, score)
             }
             pieces += piece
             scores += score
@@ -85,43 +80,35 @@ class NllbTokenizer(model: File) {
     fun encode(text: String): List<Int> {
         val clean = Normalizer.normalize(text, Normalizer.Form.NFKC).trim().split(Regex("\\s+"))
         if (clean.all { it.isEmpty() }) return emptyList()
-        val s = "▁" + clean.joinToString("▁")
-        val best = FloatArray(s.length + 1) { Float.NEGATIVE_INFINITY }
-        val from = IntArray(s.length + 1)
-        val piece = IntArray(s.length + 1)
-        best[0] = 0f
-        for (start in s.indices) {
-            if (best[start] == Float.NEGATIVE_INFINITY) continue
-            val one = if (Character.isHighSurrogate(s[start]) && start + 1 < s.length) 2 else 1
-            var found = false
-            for (end in start + 1..min(s.length, start + longest)) {
-                val id = ids[s.substring(start, end)] ?: continue
-                if (end == start + one) found = true
-                val score = best[start] + scores[id]
-                if (score > best[end]) {
-                    best[end] = score
-                    from[end] = start
-                    piece[end] = id + 1
+        val joined = "▁" + clean.joinToString("▁")
+        val parts = ArrayList<String>()
+        var i = 0
+        while (i < joined.length) {
+            val n = Character.charCount(joined.codePointAt(i))
+            parts += joined.substring(i, i + n)
+            i += n
+        }
+        // The file is of the "BPE" kind: the best ranked neighbours are joined first
+        while (parts.size > 1) {
+            var best = -1
+            var score = Float.NEGATIVE_INFINITY
+            for (at in 0 until parts.size - 1) {
+                val id = ids[parts[at] + parts[at + 1]] ?: continue
+                if (scores[id] > score) {
+                    score = scores[id]
+                    best = at
                 }
             }
-            if (!found) {
-                val score = best[start] + lowest - 10f
-                val end = start + one
-                if (score > best[end]) {
-                    best[end] = score
-                    from[end] = start
-                    piece[end] = UNKNOWN
-                }
-            }
+            if (best < 0) break
+            parts[best] = parts[best] + parts[best + 1]
+            parts.removeAt(best + 1)
         }
         val out = ArrayList<Int>()
-        var end = s.length
-        while (end > 0) {
+        for (part in parts) {
+            val id = ids[part]?.let { it + 1 } ?: UNKNOWN
             // Several unknown characters in a row count once
-            if (piece[end] != UNKNOWN || out.lastOrNull() != UNKNOWN) out += piece[end]
-            end = from[end]
+            if (id != UNKNOWN || out.lastOrNull() != UNKNOWN) out += id
         }
-        out.reverse()
         return out
     }
 
@@ -136,33 +123,63 @@ class NllbTokenizer(model: File) {
     }
 }
 
-/** One translation model in memory. [close] it before loading the voices. */
-class Nllb(dir: File, threads: Int) : AutoCloseable {
+/** Translates a list of sentences. The reading half is freed before the writing half is loaded. */
+class Nllb(private val dir: File, private val threads: Int) {
     private val environment = OrtEnvironment.getEnvironment()
-    private val tokenizer = NllbTokenizer(File(dir, TOKENIZER))
-    private val options = OrtSession.SessionOptions().apply {
-        setIntraOpNumThreads(threads)
-        // A phone has little memory to spare
-        setCPUArenaAllocator(false)
-        setMemoryPatternOptimization(false)
-        setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+
+    /** What the reading half understood of one sentence. */
+    private class Read(val hidden: FloatArray, val length: Int, val to: Long)
+
+    private fun load(name: String): OrtSession = OrtSession.SessionOptions().use { options ->
+        options.setIntraOpNumThreads(threads)
+        // A phone has little memory to spare: no spare copies of the weights
+        options.setCPUArenaAllocator(false)
+        options.setMemoryPatternOptimization(false)
+        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.BASIC_OPT)
+        options.addConfigEntry("session.disable_prepacking", "1")
+        environment.createSession(File(dir, name).path, options)
     }
-    private val encoder = environment.createSession(File(dir, ENCODER).path, options)
-    private val decoder = environment.createSession(File(dir, DECODER).path, options)
 
     private fun longs(values: LongArray) =
         OnnxTensor.createTensor(environment, LongBuffer.wrap(values), longArrayOf(1, values.size.toLong()))
 
-    fun translate(text: String, from: String, to: String): String {
-        val source = LANGUAGES.getValue(from)
-        val target = LANGUAGES.getValue(to)
-        val words = tokenizer.encode(text).take(400)
-        if (words.isEmpty()) return ""
-        val input = longArrayOf(source.toLong()) + words.map { it.toLong() }.toLongArray() + END
-        val inputIds = longs(input)
-        val mask = longs(LongArray(input.size) { 1L })
-        val encoded = encoder.run(mapOf("input_ids" to inputIds, "attention_mask" to mask))
-        val hidden = encoded.get(0) as OnnxTensor
+    /**
+     * [sentences] are pairs of language and text. The result has one translation each,
+     * empty for a language that is not known. [step] is called before each sentence is written.
+     */
+    fun translate(sentences: List<Pair<String, String>>, to: String, step: (Int) -> Unit = {}): List<String> {
+        val tokenizer = NllbTokenizer(File(dir, TOKENIZER))
+        val target = LANGUAGES.getValue(to).toLong()
+        val read = load(ENCODER).use { encoder ->
+            sentences.map { (from, text) ->
+                val source = LANGUAGES[from] ?: return@map null
+                val words = tokenizer.encode(text).take(400)
+                if (words.isEmpty()) return@map null
+                val input = longArrayOf(source.toLong()) + words.map { it.toLong() }.toLongArray() + END
+                longs(input).use { inputIds ->
+                    longs(LongArray(input.size) { 1L }).use { mask ->
+                        encoder.run(mapOf("input_ids" to inputIds, "attention_mask" to mask)).use { result ->
+                            val buffer = (result.get(0) as OnnxTensor).floatBuffer
+                            Read(FloatArray(buffer.remaining()).also { buffer.get(it) }, input.size, target)
+                        }
+                    }
+                }
+            }
+        }
+        return load(DECODER).use { decoder ->
+            read.mapIndexed { i, sentence ->
+                step(i)
+                if (sentence == null) "" else tokenizer.decode(write(decoder, sentence))
+            }
+        }
+    }
+
+    private fun write(decoder: OrtSession, read: Read): List<Int> {
+        val mask = longs(LongArray(read.length) { 1L })
+        val hidden = OnnxTensor.createTensor(
+            environment, FloatBuffer.wrap(read.hidden),
+            longArrayOf(1, read.length.toLong(), (read.hidden.size / read.length).toLong())
+        )
         // Nothing remembered before the first word
         val none = OnnxTensor.createTensor(environment, FloatBuffer.allocate(0), longArrayOf(1, 16, 0, 64))
         val cacheNames = decoder.inputNames.filter { it.startsWith("past_key_values") }
@@ -171,7 +188,7 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
         var last: OrtSession.Result? = null
         var next = END
         try {
-            val limit = min(input.size * 3 + 10, 400)
+            val limit = min(read.length * 3 + 10, 400)
             for (step in 0 until limit) {
                 val token = longs(longArrayOf(next))
                 val useCache = OnnxTensor.createTensor(environment, booleanArrayOf(step > 0))
@@ -181,7 +198,7 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
                 feed["encoder_hidden_states"] = hidden
                 feed["use_cache_branch"] = useCache
                 for (name in cacheNames) {
-                    // What was read in the source sentence is computed once, at the first step
+                    // What concerns the source sentence is computed once, at the first step
                     val kept = if (name.contains(".encoder.")) first else last
                     feed[name] = if (kept == null) none
                     else kept.get(name.replace("past_key_values", "present")).get() as OnnxTensor
@@ -192,7 +209,7 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
                 if (first == null) first = result
                 else if (last !== first) last?.close()
                 last = result
-                next = if (step == 0) target.toLong() else choose(result.get("logits").get() as OnnxTensor, output)
+                next = if (step == 0) read.to else choose(result.get("logits").get() as OnnxTensor, output)
                 if (next == END) break
                 if (step > 0) output += next.toInt()
             }
@@ -200,11 +217,10 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
             if (last !== first) last?.close()
             first?.close()
             none.close()
-            encoded.close()
-            inputIds.close()
+            hidden.close()
             mask.close()
         }
-        return tokenizer.decode(output)
+        return output
     }
 
     /** The likeliest next piece, without saying the same three in a row twice. */
@@ -230,12 +246,6 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
         return best.toLong()
     }
 
-    override fun close() {
-        encoder.close()
-        decoder.close()
-        options.close()
-    }
-
     companion object {
         const val ENCODER = "encoder_model_quantized.onnx"
         const val DECODER = "decoder_model_merged_quantized.onnx"
@@ -244,8 +254,8 @@ class Nllb(dir: File, threads: Int) : AutoCloseable {
 
         /** The number the model gives to each language. */
         val LANGUAGES = mapOf(
-            "en" to 256047, "fr" to 256057, "ar" to 256011, "arz" to 256009, "es" to 256161,
-            "de" to 256042, "it" to 256082, "tr" to 256185, "pt" to 256147, "ru" to 256148,
+            "en" to 256047, "fr" to 256057, "ar" to 256011, "arz" to 256014, "es" to 256161,
+            "de" to 256042, "it" to 256077, "tr" to 256184, "pt" to 256141, "ru" to 256147,
             "hi" to 256068, "zh" to 256200
         )
     }
