@@ -81,7 +81,7 @@
     <string name="file_done">تم الحفظ في Movies/ALAD</string>
     <string name="file_cancelled">تم الإلغاء</string>
     <string name="file_failed">فشل: %1$s</string>
-    <string name="file_no_key">أضف مفتاح Gemini في الإعدادات</string>
+    <string name="file_no_key">أدخل مفتاح Gemini.</string>
     <string name="file_no_video">لا توجد صورة في هذا الملف</string>
     <string name="file_no_audio">لا يوجد صوت في هذا الملف</string>
     <string name="file_bad_format">صيغة غير مدعومة. استعمل MP4 (H.264)</string>
@@ -101,7 +101,7 @@
     <string name="file_voice_puck">Puck (رجل)</string>
     <string name="file_voice_charon">Charon (رجل)</string>
     <string name="file_voice_fenrir">Fenrir (رجل)</string>
-    <string name="voice_partial">تمت الدبلجة حتى %1$d:%2$02d فقط (الحصة أو خطأ: %3$s)</string>
+    <string name="voice_partial">دُبلج حتى %1$d:%2$02d فقط (الحصة أو خطأ: %3$s)</string>
     <string name="record_title">تسجيل الفيديو أثناء الدبلجة المباشرة</string>
     <string name="record_hint">يحفظ الشاشة مع الصوت المدبلج في Movies/ALAD عند الإيقاف (ساعتان كحد أقصى). فعّله قبل البدء. تظهر الإشعارات والأزرار العائمة في التسجيل أيضًا. التطبيقات المحمية (Netflix…) تظهر سوداء.</string>
     <string name="record_landscape">أفقي (فيديو بملء الشاشة)</string>
@@ -112,8 +112,8 @@
     <string name="record_failed">فشل التسجيل: %1$s</string>
     <string name="status_reconnecting">انقطع الاتصال، جارٍ إعادة الاتصال…</string>
     <string name="status_reconnected">عاد الاتصال</string>
-    <string name="mode_online">عبر الإنترنت</string>
-    <string name="mode_offline">بدون إنترنت</string>
+    <string name="mode_online">عبر الإنترنت (مفتاح Google)</string>
+    <string name="mode_offline">بدون إنترنت (الحزمة)</string>
     <string name="offline_hint">بدون مفتاح وبدون حد للرموز. نزّل الحزم مرة واحدة (حوالي 500 ميغابايت، عبر Wi-Fi). العربية الفصحى فقط، وأقل دقة من الوضع المتصل.</string>
     <string name="offline_download">تنزيل حزم العمل بدون إنترنت</string>
     <string name="offline_downloading">تنزيل الحزمة %1$d من 3: ‏%2$d ميغابايت</string>
@@ -179,13 +179,7 @@
     <string name="background_hint">يمكنك استعمال تطبيقات أخرى أثناء الدبلجة، وسيصلك إشعار عند الانتهاء.</string>
     <string name="background_battery">إذا توقفت في الخلفية: أزل قيد البطارية</string>
     <string name="file_unreadable">تعذرت قراءة هذا الفيديو (تنزيل غير مكتمل أو صيغة غير مدعومة). جرّب نسخة أخرى.</string>
-    <string name="azure_woman">★ سلمى (عبر الإنترنت)</string>
-    <string name="azure_man">★ شاكر (عبر الإنترنت)</string>
-    <string name="azure_key">مفتاح Azure Speech</string>
-    <string name="azure_region">المنطقة (مثل westeurope)</string>
-    <string name="azure_open">فتح بوابة Azure</string>
-    <string name="azure_hint">أصوات مصرية طبيعية جدًا من مايكروسوفت. تحتاج إلى الإنترنت ومفتاح Azure Speech مجاني خاص بك (F0).</string>
-    <string name="azure_missing">أدخل مفتاح ومنطقة Azure Speech، أو اختر صوتًا من الحزمة.</string>
-    <string name="azure_bad_key">رفضت Azure المفتاح: تحقق من المفتاح والمنطقة.</string>
-    <string name="azure_busy">خدمة Azure مشغولة أو انتهت الحصة المجانية لهذا الشهر.</string>
+    <string name="gemini_key">مفتاح Gemini</string>
+    <string name="gemini_key_get">احصل على مفتاح مجاني (Google AI Studio)</string>
+    <string name="online_hint">فيديوهات حتى 30 دقيقة. يُرسل صوت الفيديو إلى Google. الحصة المجانية محدودة.</string>
 </resources>

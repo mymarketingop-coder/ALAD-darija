@@ -81,7 +81,7 @@
     <string name="file_done">Enregistrée dans Movies/ALAD</string>
     <string name="file_cancelled">Annulé</string>
     <string name="file_failed">Échec : %1$s</string>
-    <string name="file_no_key">Ajoutez votre clé Gemini dans les paramètres</string>
+    <string name="file_no_key">Saisissez votre clé Gemini.</string>
     <string name="file_no_video">Aucune image dans ce fichier</string>
     <string name="file_no_audio">Aucun son dans ce fichier</string>
     <string name="file_bad_format">Format non pris en charge. Utilisez un MP4 (H.264)</string>
@@ -112,8 +112,8 @@
     <string name="record_failed">Échec de l\'enregistrement : %1$s</string>
     <string name="status_reconnecting">Connexion coupée, reconnexion…</string>
     <string name="status_reconnected">Reconnecté</string>
-    <string name="mode_online">En ligne</string>
-    <string name="mode_offline">Hors ligne</string>
+    <string name="mode_online">En ligne (clé Google)</string>
+    <string name="mode_offline">Hors ligne (pack)</string>
     <string name="offline_hint">Sans clé et sans limite de tokens. Téléchargez les packs une seule fois (environ 500 Mo, en Wi-Fi). Arabe classique uniquement, et moins précis qu\'en ligne.</string>
     <string name="offline_download">Télécharger les packs hors ligne</string>
     <string name="offline_downloading">Téléchargement du pack %1$d sur 3 : %2$d Mo</string>
@@ -179,13 +179,7 @@
     <string name="background_hint">Vous pouvez utiliser d’autres applications pendant le doublage : une notification vous prévient à la fin.</string>
     <string name="background_battery">S’il s’arrête en arrière-plan : retirer la limite de batterie</string>
     <string name="file_unreadable">Impossible de lire cette vidéo (téléchargement incomplet ou format non pris en charge). Essayez une autre copie.</string>
-    <string name="azure_woman">★ Salma (en ligne)</string>
-    <string name="azure_man">★ Shakir (en ligne)</string>
-    <string name="azure_key">Clé Azure Speech</string>
-    <string name="azure_region">Région (ex. westeurope)</string>
-    <string name="azure_open">Ouvrir le portail Azure</string>
-    <string name="azure_hint">Voix égyptiennes très naturelles de Microsoft. Il faut Internet et votre propre clé Azure Speech gratuite (niveau F0).</string>
-    <string name="azure_missing">Saisissez la clé et la région Azure Speech, ou choisissez une voix du pack.</string>
-    <string name="azure_bad_key">Azure a refusé la clé : vérifiez la clé et la région.</string>
-    <string name="azure_busy">Azure est occupé ou le quota gratuit du mois est épuisé.</string>
+    <string name="gemini_key">Clé API Gemini</string>
+    <string name="gemini_key_get">Obtenir une clé gratuite (Google AI Studio)</string>
+    <string name="online_hint">Vidéos jusqu\'à 30 minutes. Le son de la vidéo est envoyé à Google. Le quota gratuit est limité.</string>
 </resources>

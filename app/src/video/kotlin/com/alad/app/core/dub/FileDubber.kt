@@ -36,7 +36,12 @@ data class FileDubOptions(
     val targetLanguage: String,
     val voice: Int,
     val dubVolume: Float,
-    val originalVolume: Float
+    val originalVolume: Float,
+    /** With Google and the user's key, instead of the pack on the phone. */
+    val online: Boolean = false,
+    val apiKey: String = "",
+    val style: String = "eg",
+    val onlineVoice: String = "Kore"
 )
 
 /** A sentence of the video, with its time in seconds. */
@@ -48,6 +53,7 @@ object FileDubber {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var job: Job? = null
     private var lastVideo: Uri? = null
+    private var note = ""
     private val _state = MutableStateFlow(FileDubState())
     val state: StateFlow<FileDubState> = _state
 
@@ -56,9 +62,11 @@ object FileDubber {
     fun start(context: Context, video: Uri, options: FileDubOptions) {
         work(context) { app ->
             lastVideo = null
+            note = ""
             val dir = folder(app).apply { deleteRecursively(); mkdirs() }
-            if (!OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
-            if (options.targetLanguage == OfflineEngine.EGYPTIAN && !OfflinePacks.egyptianReady(app)) {
+            if (options.online && options.apiKey.isBlank()) error(app.getString(R.string.file_no_key))
+            if (!options.online && !OfflinePacks.isReady(app)) error(app.getString(R.string.offline_need_packs))
+            if (!options.online && options.targetLanguage == OfflineEngine.EGYPTIAN && !OfflinePacks.egyptianReady(app)) {
                 error(app.getString(R.string.egypt_need))
             }
             // Works on a copy: the permission on the chosen video is lost if the app is closed
@@ -67,13 +75,19 @@ object FileDubber {
             copyVideo(app, video, input, coroutineContext)
             val local = Uri.fromFile(input)
             try {
-                checkVideo(app, local, 24 * 60)
+                checkVideo(app, local, if (options.online) OnlineDub.MAX_MINUTES else 24 * 60)
             } catch (e: IOException) {
                 error(app.getString(R.string.file_unreadable))
             }
             val send = File(dir, "send.pcm")
             decodeAudio(app, local, send, File(dir, "original.pcm"), coroutineContext)
-            dubTrack(app, send, options, File(dir, "dub.pcm"))
+            if (options.online) {
+                note = OnlineDub.dub(app, send, options, File(dir, "dub.pcm")) { message, progress ->
+                    _state.value = FileDubState(true, message, progress)
+                }
+            } else {
+                dubTrack(app, send, options, File(dir, "dub.pcm"))
+            }
             lastVideo = local
             save(app, local, options.dubVolume, options.originalVolume)
         }
@@ -118,7 +132,7 @@ object FileDubber {
         job = scope.launch {
             try {
                 val saved = task(app)
-                _state.value = FileDubState(false, app.getString(R.string.video_saved), 1f, saved, true)
+                _state.value = FileDubState(false, (app.getString(R.string.video_saved) + "\n" + note).trim(), 1f, saved, true)
             } catch (e: CancellationException) {
                 _state.value = FileDubState(false, app.getString(R.string.file_cancelled), canRemix = lastVideo != null)
                 throw e
@@ -160,7 +174,7 @@ object FileDubber {
             _state.value = FileDubState(true, app.getString(R.string.file_translating), 0.45f + 0.05f * it)
         }
         if (lines.isEmpty()) error(app.getString(R.string.file_no_speech))
-        val speaker = OfflineEngine.voice(app, OfflineEngine.spoken(options.targetLanguage), options.voice)
+        val speaker = OfflineEngine.Speaker(app, OfflineEngine.spoken(options.targetLanguage), options.voice)
         val timeline = DubTimeline(dub)
         try {
             for ((i, line) in lines.withIndex()) {

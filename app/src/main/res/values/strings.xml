@@ -85,7 +85,7 @@
     <string name="file_done">Saved in Movies/ALAD</string>
     <string name="file_cancelled">Cancelled</string>
     <string name="file_failed">Failed: %1$s</string>
-    <string name="file_no_key">Add your Gemini API key in Settings</string>
+    <string name="file_no_key">Enter your Gemini key.</string>
     <string name="file_no_video">No picture in this file</string>
     <string name="file_no_audio">No sound in this file</string>
     <string name="file_bad_format">Unsupported video format. Use an MP4 (H.264)</string>
@@ -105,7 +105,7 @@
     <string name="file_voice_puck">Puck (man)</string>
     <string name="file_voice_charon">Charon (man)</string>
     <string name="file_voice_fenrir">Fenrir (man)</string>
-    <string name="voice_partial">Dubbed up to %1$d:%2$02d only (quota or error: %3$s)</string>
+    <string name="voice_partial">Dubbed only up to %1$d:%2$02d (quota or error: %3$s)</string>
     <string name="record_title">Record the video during live dubbing</string>
     <string name="record_hint">Saves the screen with the dubbed voice in Movies/ALAD when you stop (2 hours max). Turn this on before starting. Notifications and floating buttons are recorded too. Protected apps (Netflix…) record black.</string>
     <string name="record_landscape">Landscape (full screen video)</string>
@@ -116,8 +116,8 @@
     <string name="record_failed">Recording failed: %1$s</string>
     <string name="status_reconnecting">Connection lost, reconnecting…</string>
     <string name="status_reconnected">Reconnected</string>
-    <string name="mode_online">Online</string>
-    <string name="mode_offline">Offline</string>
+    <string name="mode_online">Online (Google key)</string>
+    <string name="mode_offline">Offline (pack)</string>
     <string name="offline_hint">No key and no token limit. Download the packs once (about 500 MB, use Wi-Fi). Standard Arabic only, and less precise than online.</string>
     <string name="offline_download">Download the offline packs</string>
     <string name="offline_downloading">Downloading pack %1$d of 3: %2$d MB</string>
@@ -183,13 +183,7 @@
     <string name="background_hint">You can use other apps while dubbing: a notification tells you when it is finished.</string>
     <string name="background_battery">If it stops in the background: remove the battery limit</string>
     <string name="file_unreadable">This video cannot be read (unfinished download or unsupported format). Try another copy of it.</string>
-    <string name="azure_woman">★ Salma (online)</string>
-    <string name="azure_man">★ Shakir (online)</string>
-    <string name="azure_key">Azure Speech key</string>
-    <string name="azure_region">Region (e.g. westeurope)</string>
-    <string name="azure_open">Open the Azure portal</string>
-    <string name="azure_hint">Very natural Egyptian voices by Microsoft. Needs Internet and your own free Azure Speech key (F0 tier).</string>
-    <string name="azure_missing">Enter the Azure Speech key and region, or choose a voice of the pack.</string>
-    <string name="azure_bad_key">Azure refused the key: check the key and the region.</string>
-    <string name="azure_busy">Azure is busy or the free monthly amount is used up.</string>
+    <string name="gemini_key">Gemini API key</string>
+    <string name="gemini_key_get">Get a free key (Google AI Studio)</string>
+    <string name="online_hint">Videos up to 30 minutes. The sound of the video is sent to Google. The free quota is limited.</string>
 </resources>

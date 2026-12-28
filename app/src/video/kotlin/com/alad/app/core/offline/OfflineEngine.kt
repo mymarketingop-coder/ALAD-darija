@@ -258,18 +258,13 @@ object OfflineEngine {
         return out.filterNotNull()
     }
 
-    /** Voices 10 and up are online ones, for Arabic only; the others are in the pack. */
-    fun voice(context: Context, language: String, voice: Int): Voice =
-        if (voice >= AzureVoice.FIRST && language == "ar") AzureVoice(context, voice)
-        else Speaker(context, language, if (voice >= AzureVoice.FIRST) 0 else voice)
-
     /** The voice engine. Voices 0 to 4 are women, 5 to 9 are men. */
     class Speaker(
         context: Context,
         private val language: String,
         private val voice: Int,
         private val steps: Int = 5
-    ) : Voice {
+    ) {
         private val tts: OfflineTts
 
         init {
@@ -302,7 +297,7 @@ object OfflineEngine {
         }
 
         /** 24 kHz mono. Speaks a little faster when the sentence does not fit in [seconds]. */
-        override fun speak(text: String, seconds: Double): ByteArray {
+        fun speak(text: String, seconds: Double): ByteArray {
             var (samples, rate) = generate(text, 1.05f)
             val length = samples.size.toDouble() / rate
             if (seconds > 0 && length > seconds * 1.15) {
@@ -317,7 +312,7 @@ object OfflineEngine {
             return Resampler(rate, MIX_RATE).process(pcm).toBytes()
         }
 
-        override fun release() = tts.release()
+        fun release() = tts.release()
     }
 
     /** Plays a short sentence with the chosen voice. */
@@ -328,7 +323,7 @@ object OfflineEngine {
             "fr" -> "Bonjour, voici ma voix. Je vous souhaite un bon visionnage."
             else -> "Hello, this is my voice. Enjoy your video."
         }
-        val speaker = voice(context, spoken(language), voice)
+        val speaker = Speaker(context, spoken(language), voice)
         val pcm = try {
             speaker.speak(text, 0.0)
         } finally {
