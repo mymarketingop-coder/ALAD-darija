@@ -13,29 +13,24 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val SCHEMA = """{"type":"ARRAY","items":{"type":"OBJECT",
-"properties":{"start":{"type":"NUMBER"},"end":{"type":"NUMBER"},"text":{"type":"STRING"}},
-"required":["start","end","text"]}}"""
+"properties":{"clip":{"type":"INTEGER"},"text":{"type":"STRING"}},"required":["clip","text"]}}"""
 
-/** One entry of the answer. The "end" label is optional because the model sometimes leaves it out. */
-private val ENTRY = Regex(
-    """"start"\s*:\s*([0-9.]+)\s*,\s*(?:"end"\s*:\s*)?([0-9.]+)\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)""""
-)
+private val ENTRY = Regex(""""clip"\s*:\s*([0-9]+)\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"""")
 
-/** Reads the sentences one by one, so that one badly written entry does not lose all the others. */
-fun parseLines(answer: String, offset: Double): List<Line> {
-    val lines = ENTRY.findAll(answer).mapNotNull { match ->
-        val (start, end, raw) = match.destructured
-        val text = runCatching { JSONArray("[\"$raw\"]").getString(0) }.getOrDefault(raw)
-        val from = start.toDoubleOrNull() ?: return@mapNotNull null
-        Line(offset + from, offset + (end.toDoubleOrNull() ?: from), text)
-    }.filter { it.text.isNotBlank() }.toList()
-    if (lines.isEmpty() && answer.filterNot { it.isWhitespace() } != "[]") {
+/** Reads the answers one by one, so that one badly written entry does not lose all the others. */
+private fun parseClips(answer: String): Map<Int, String> {
+    val found = ENTRY.findAll(answer).associate { match ->
+        val (number, raw) = match.destructured
+        number.toInt() to runCatching { JSONArray("[\"$raw\"]").getString(0) }.getOrDefault(raw).trim()
+    }
+    if (found.isEmpty() && answer.filterNot { it.isWhitespace() } != "[]") {
         throw IOException("Unreadable translation")
     }
-    return lines
+    return found
 }
 
 /** Translation and speech through the Gemini REST API. */
@@ -48,6 +43,7 @@ class GeminiDub(private val apiKey: String) {
 
     private val textModels = listOf("gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite")
     private val voiceModels = listOf("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts", "gemini-3.1-flash-tts-preview")
+    private var textModel: String? = null
     private var voiceRoute: Pair<String, Boolean>? = null // model, uses the Interactions API
 
     /** Returns the answer, or throws with the reason. Waits when the service is busy or the quota is reached. */
@@ -74,38 +70,38 @@ class GeminiDub(private val apiKey: String) {
     private fun parts(response: JSONObject): JSONArray =
         response.getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
 
-    /** [wav] is a short piece of the soundtrack; [offset] is where it starts in the video. */
-    suspend fun translate(wav: ByteArray, language: String, offset: Double): List<Line> {
-        val prompt = "Listen to this recording and translate everything that is said into $language. " +
-            "Be faithful to the meaning: keep names, numbers and negations exactly, and use the context of the whole recording. " +
-            "Return only a JSON array of objects {\"start\": number, \"end\": number, \"text\": string}, " +
-            "one per sentence, in order. start and end are the times in seconds when the sentence is spoken. " +
-            "text is the translation only, short enough to be said in the same time. " +
-            "Return [] if nobody speaks."
-        val body = JSONObject()
-            .put(
-                "contents", JSONArray().put(
-                    JSONObject().put(
-                        "parts", JSONArray()
-                            .put(JSONObject().put("text", prompt))
-                            .put(
-                                JSONObject().put(
-                                    "inlineData", JSONObject()
-                                        .put("mimeType", "audio/wav")
-                                        .put("data", Base64.encodeToString(wav, Base64.NO_WRAP))
-                                )
-                            )
-                    )
+    /** Each entry of [clips] is the sound of one clip and its length. Returns the texts by number. */
+    suspend fun translate(clips: List<Pair<ByteArray, Double>>, language: String): Map<Int, String> {
+        val prompt = "These are consecutive numbered clips of one recording. For each clip, translate into " +
+            "$language what is said in that clip. Use the other clips to understand, but never move words " +
+            "from one clip to another. Keep names, numbers and negations exactly. Each translation must be " +
+            "short enough to be said within the length of its clip. Use an empty text when nobody speaks. " +
+            "Return only a JSON array of objects {\"clip\": number, \"text\": string}."
+        val parts = JSONArray().put(JSONObject().put("text", prompt))
+        clips.forEachIndexed { i, (wav, seconds) ->
+            parts.put(JSONObject().put("text", "Clip ${i + 1} (${"%.1f".format(Locale.US, seconds)} seconds):"))
+            parts.put(
+                JSONObject().put(
+                    "inlineData", JSONObject()
+                        .put("mimeType", "audio/wav")
+                        .put("data", Base64.encodeToString(wav, Base64.NO_WRAP))
                 )
             )
+        }
+        val body = JSONObject()
+            .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
             .put(
                 "generationConfig", JSONObject()
                     .put("responseMimeType", "application/json")
                     .put("responseSchema", JSONObject(SCHEMA))
             )
-        val answer = parts(firstWorking(textModels) { post("models/$it:generateContent", body) })
+        // The model that answered last is asked first
+        val models = (listOfNotNull(textModel) + textModels).distinct()
+        val answer = parts(firstWorking(models) { name ->
+            post("models/$name:generateContent", body).also { textModel = name }
+        })
         val text = (0 until answer.length()).joinToString("") { answer.getJSONObject(it).optString("text") }
-        return parseLines(text, offset)
+        return parseClips(text)
     }
 
     /** Returns 24 kHz 16-bit mono sound. The same model is kept so the voice does not change. */

@@ -182,4 +182,7 @@
     <string name="gemini_key">Clé API Gemini</string>
     <string name="gemini_key_get">Obtenir une clé gratuite (Google AI Studio)</string>
     <string name="online_hint">Vidéos jusqu\'à 30 minutes. Le son de la vidéo est envoyé à Google. Le quota gratuit est limité.</string>
+    <string name="style_kw">Koweïtien</string>
+    <string name="style_jo">Jordanien</string>
+    <string name="style_sa">Saoudien</string>
 </resources>

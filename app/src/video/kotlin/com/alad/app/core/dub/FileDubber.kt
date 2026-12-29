@@ -184,7 +184,7 @@ object FileDubber {
                 )
                 // The room left before the next sentence starts
                 val next = lines.getOrNull(i + 1)?.start ?: (line.end + 2.0)
-                timeline.add(speaker.speak(line.text, next - line.start), line.start)
+                timeline.add(speaker.speak(line.text, next - line.start), line.start, next)
             }
         } finally {
             speaker.release()

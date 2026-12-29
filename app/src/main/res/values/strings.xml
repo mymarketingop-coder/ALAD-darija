@@ -186,4 +186,7 @@
     <string name="gemini_key">Gemini API key</string>
     <string name="gemini_key_get">Get a free key (Google AI Studio)</string>
     <string name="online_hint">Videos up to 30 minutes. The sound of the video is sent to Google. The free quota is limited.</string>
+    <string name="style_kw">Kuwaiti</string>
+    <string name="style_jo">Jordanian</string>
+    <string name="style_sa">Saudi</string>
 </resources>

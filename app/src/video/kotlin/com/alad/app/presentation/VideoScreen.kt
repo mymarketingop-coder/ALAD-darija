@@ -202,7 +202,9 @@ fun VideoScreen() {
                 Chips(
                     listOf(
                         "eg" to stringResource(R.string.style_eg), "dz" to stringResource(R.string.style_dz),
-                        "fusha" to stringResource(R.string.style_fusha)
+                        "fusha" to stringResource(R.string.style_fusha),
+                        "kw" to stringResource(R.string.style_kw), "jo" to stringResource(R.string.style_jo),
+                        "sa" to stringResource(R.string.style_sa)
                     ),
                     style, !busy
                 ) { style = it; google.edit().putString("style", it).apply() }

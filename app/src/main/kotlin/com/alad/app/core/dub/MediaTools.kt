@@ -53,6 +53,17 @@ fun checkVideo(context: Context, uri: Uri, maxMinutes: Int) {
     }
 }
 
+/** The time of the first picture, which the finished video counts from. */
+private fun pictureStart(context: Context, uri: Uri): Long {
+    val ex = MediaExtractor()
+    return try {
+        ex.setDataSource(context, uri, null)
+        if (ex.selectFirst("video/") == null) 0L else maxOf(ex.sampleTime, 0L)
+    } finally {
+        ex.release()
+    }
+}
+
 /** Decodes the soundtrack into two raw mono files: 16 kHz (to translate) and 24 kHz (to mix). */
 fun decodeAudio(context: Context, uri: Uri, out16: File, out24: File, job: CoroutineContext) {
     val ex = MediaExtractor()
@@ -71,6 +82,9 @@ fun decodeAudio(context: Context, uri: Uri, out16: File, out24: File, job: Corou
         decoder.start()
         val info = MediaCodec.BufferInfo()
         var inputDone = false
+        var written16 = 0L
+        var written24 = 0L
+        var firstTime = -1L
         BufferedOutputStream(out16.outputStream()).use { o16 ->
             BufferedOutputStream(out24.outputStream()).use { o24 ->
                 while (true) {
@@ -112,8 +126,25 @@ fun decodeAudio(context: Context, uri: Uri, out16: File, out24: File, job: Corou
                             }
                             mono[i] = (sum / channels).coerceIn(-32768f, 32767f).toInt().toShort()
                         }
-                        o16.write(to16.process(mono).toBytes())
-                        o24.write(to24.process(mono).toBytes())
+                        // Some files have holes in their sound: without silence there, all that follows comes early
+                        if (firstTime < 0) firstTime = pictureStart(context, uri)
+                        if (frames > 0) {
+                            val missing = (info.presentationTimeUs - firstTime) / 1_000_000.0 - written24.toDouble() / MIX_RATE
+                            if (missing > 0.15) {
+                                val quiet16 = (missing * SEND_RATE).toInt()
+                                val quiet24 = (missing * MIX_RATE).toInt()
+                                o16.write(ByteArray(quiet16 * 2))
+                                o24.write(ByteArray(quiet24 * 2))
+                                written16 += quiet16
+                                written24 += quiet24
+                            }
+                        }
+                        val low = to16.process(mono)
+                        val high = to24.process(mono)
+                        o16.write(low.toBytes())
+                        o24.write(high.toBytes())
+                        written16 += low.size
+                        written24 += high.size
                         decoder.releaseOutputBuffer(o, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }
@@ -277,13 +308,21 @@ class DubTimeline(file: File) {
     private var cursor = 0L // in samples
     private var closed = false
 
+    /** [untilSeconds] is where the next sentence should start. */
     @Synchronized
-    fun add(pcm: ByteArray, wantedSeconds: Double) {
+    fun add(pcm: ByteArray, wantedSeconds: Double, untilSeconds: Double = Double.MAX_VALUE) {
         if (closed) return
         val start = maxOf(cursor, (wantedSeconds * MIX_RATE).toLong())
+        var sound = trimSilence(pcm)
+        val room = untilSeconds - start.toDouble() / MIX_RATE
+        val length = sound.size / 2.0 / MIX_RATE
+        if (room < length) {
+            val faster = if (room <= 0.0) 1.5 else minOf(length / room, 1.5)
+            if (faster > 1.03) sound = speedUp(sound, faster)
+        }
         out.seek(start * 2)
-        out.write(pcm)
-        cursor = start + pcm.size / 2
+        out.write(sound)
+        cursor = start + sound.size / 2
     }
 
     @Synchronized

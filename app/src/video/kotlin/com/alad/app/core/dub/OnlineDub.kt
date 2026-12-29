@@ -6,8 +6,8 @@ import com.alad.app.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import java.io.DataInputStream
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
@@ -38,6 +38,9 @@ object OnlineDub {
         "en" -> "English"
         else -> when (options.style) {
             "fusha" -> "Modern Standard Arabic (fusha), natural and clear, with no dialect words"
+            "kw" -> "Kuwaiti Arabic exactly as Kuwaitis speak it in everyday life, in Arabic script"
+            "jo" -> "Jordanian colloquial Arabic exactly as people in Amman speak it, in Arabic script"
+            "sa" -> "Saudi colloquial Arabic exactly as people in Riyadh speak it, in Arabic script"
             "dz" -> "Algerian Arabic (darja) exactly as people speak it in everyday life, in Arabic script"
             else -> "Egyptian colloquial Arabic exactly as Egyptians speak it in everyday life, " +
                 "warm and lively like a human dubbing actor, in Arabic script, with natural punctuation, " +
@@ -48,11 +51,14 @@ object OnlineDub {
     private fun accent(options: FileDubOptions) = when {
         options.targetLanguage != "ar" -> "the language of the script"
         options.style == "fusha" -> "Modern Standard Arabic"
+        options.style == "kw" -> "Kuwaiti Arabic with a Kuwaiti accent"
+        options.style == "jo" -> "Jordanian Arabic with an Amman accent"
+        options.style == "sa" -> "Saudi Arabic with a Saudi accent"
         options.style == "dz" -> "Algerian Arabic with an Algerian accent"
         else -> "Egyptian colloquial Arabic with a Cairo accent"
     }
 
-    /** The soundtrack is sent in pieces of two minutes, which keeps the timing accurate. */
+    /** The clips are sent about two minutes at a time. */
     private suspend fun translate(
         app: Context,
         gemini: GeminiDub,
@@ -60,27 +66,39 @@ object OnlineDub {
         language: String,
         report: (String, Float) -> Unit
     ): List<Line> {
+        val clips = findClips(send)
+        val groups = mutableListOf<MutableList<Clip>>()
+        for (clip in clips) {
+            val group = groups.lastOrNull()
+            if (group != null && clip.end - group.first().start <= 120) group.add(clip)
+            else groups.add(mutableListOf(clip))
+        }
         val lines = mutableListOf<Line>()
-        val piece = ByteArray(SEND_RATE * 2 * 120)
-        val total = maxOf(send.length(), 1L)
-        var done = 0L
-        DataInputStream(send.inputStream().buffered()).use { input ->
-            while (done < total) {
+        RandomAccessFile(send, "r").use { input ->
+            for ((g, group) in groups.withIndex()) {
                 coroutineContext.ensureActive()
-                val n = minOf(piece.size.toLong(), total - done).toInt()
-                if (n < 2) break
-                input.readFully(piece, 0, n)
-                report(app.getString(R.string.file_translating), 0.1f + 0.3f * done / total)
-                lines += gemini.translate(pcmToWav(piece, n, SEND_RATE), language, done / 2.0 / SEND_RATE)
-                done += n
+                report(app.getString(R.string.file_translating), 0.1f + 0.3f * g / groups.size)
+                val sounds = group.map { clip ->
+                    val from = (clip.start * SEND_RATE).toLong() * 2
+                    val length = minOf(((clip.end - clip.start) * SEND_RATE).toLong() * 2, input.length() - from)
+                    val piece = ByteArray(length.toInt().coerceAtLeast(0))
+                    input.seek(from)
+                    input.readFully(piece)
+                    pcmToWav(piece, piece.size, SEND_RATE) to clip.end - clip.start
+                }
+                val texts = gemini.translate(sounds, language)
+                group.forEachIndexed { i, clip ->
+                    val text = texts[i + 1].orEmpty()
+                    if (text.isNotBlank()) lines.add(Line(clip.start, clip.end, text))
+                }
             }
         }
-        return lines.sortedBy { it.start }
+        return lines
     }
 
     /** Sentences that follow each other closely are voiced together, which needs fewer requests. */
     private fun group(lines: List<Line>): List<Line> {
-        val longest = if (lines.last().end > 300) 25.0 else 12.0
+        val longest = 12.0
         val blocks = mutableListOf<Line>()
         for (line in lines) {
             val last = blocks.lastOrNull()
@@ -137,7 +155,9 @@ object OnlineDub {
                     val at = block.start.toInt()
                     return app.getString(R.string.voice_partial, at / 60, at % 60, reason.take(150))
                 }
-                timeline.add(quarter(sound), block.start)
+                // Up to where the next sentence starts
+                val next = blocks.getOrNull(i + 1)?.start ?: (block.end + 2.0)
+                timeline.add(quarter(sound), block.start, next)
                 done++
             }
         } finally {

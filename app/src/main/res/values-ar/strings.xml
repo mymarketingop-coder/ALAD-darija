@@ -182,4 +182,7 @@
     <string name="gemini_key">مفتاح Gemini</string>
     <string name="gemini_key_get">احصل على مفتاح مجاني (Google AI Studio)</string>
     <string name="online_hint">فيديوهات حتى 30 دقيقة. يُرسل صوت الفيديو إلى Google. الحصة المجانية محدودة.</string>
+    <string name="style_kw">كويتي</string>
+    <string name="style_jo">أردني</string>
+    <string name="style_sa">سعودي</string>
 </resources>
